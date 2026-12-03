@@ -16,12 +16,14 @@ import { syncImageLibraryFromTrade } from "../bazaar/syncImageLibrary.js";
 import {
   applyEnemyPollSnapshot,
   listEnemyMembers,
+  runEnemyMemberMigrations,
   type EnemyPollAlerts,
 } from "./enemyMembers.js";
 import type {
   EnemyMember,
   GuildMemberRow,
   OnlinePlayerRow,
+  PowerGamerRow,
 } from "../enemy/types.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -72,6 +74,7 @@ export function openDatabase(): Database.Database {
   db.pragma("journal_mode = WAL");
   db.exec(migrations);
   runItemImageMigrations(db);
+  runEnemyMemberMigrations(db);
 
   const insertSetting = db.prepare(
     "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
@@ -205,6 +208,7 @@ export interface AppSettings {
   pollIntervalSeconds: number;
   jitterSeconds: number;
   enemyGuildName: string;
+  onlyEnemyList: boolean;
 }
 
 export { listEnemyMembers, applyEnemyPollSnapshot };
@@ -221,6 +225,7 @@ export function getSettings(): AppSettings {
     pollIntervalSeconds: parseInt(map.pollIntervalSeconds ?? "75", 10),
     jitterSeconds: parseInt(map.jitterSeconds ?? "15", 10),
     enemyGuildName: map.enemyGuildName ?? "Exercito Vermelho",
+    onlyEnemyList: map.onlyEnemyList !== "false",
   };
 }
 
@@ -248,6 +253,9 @@ export function patchSettings(
   if (partial.enemyGuildName !== undefined) {
     upsert.run("enemyGuildName", partial.enemyGuildName.trim());
   }
+  if (partial.onlyEnemyList !== undefined) {
+    upsert.run("onlyEnemyList", partial.onlyEnemyList ? "true" : "false");
+  }
   return getSettings();
 }
 
@@ -258,9 +266,16 @@ export function listEnemies(): EnemyMember[] {
 export function syncEnemiesFromPoll(
   roster: GuildMemberRow[],
   onlinePlayers: OnlinePlayerRow[],
+  powergamers: PowerGamerRow[],
   world: string,
 ): EnemyPollAlerts {
-  return applyEnemyPollSnapshot(db, roster, onlinePlayers, world);
+  return applyEnemyPollSnapshot(
+    db,
+    roster,
+    onlinePlayers,
+    powergamers,
+    world,
+  );
 }
 
 export function replaceCurrentMatches(matches: MatchResult[]): void {

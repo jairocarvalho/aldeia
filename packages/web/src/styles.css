@@ -37,6 +37,28 @@ body {
   font-size: 1.6rem;
 }
 
+.app-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.badge-brand {
+  background: var(--accent);
+  color: #061018;
+  font-size: 0.95rem;
+  font-weight: 700;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+}
+
+.app-title__suffix {
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+
 .header {
   display: flex;
   flex-wrap: wrap;
@@ -120,6 +142,10 @@ body {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 1rem 1.25rem;
+}
+
+.panel + .panel {
+  margin-top: 1rem;
 }
 
 .panel h2 {
@@ -304,6 +330,19 @@ button.danger {
   color: var(--accent);
   border: 1px solid rgba(61, 156, 245, 0.45);
   margin-left: 0.35rem;
+}
+
+.status-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.pill-hunting {
+  background: rgba(230, 180, 60, 0.18);
+  color: #e8c55a;
+  border: 1px solid rgba(230, 180, 60, 0.45);
 }
 
 tr.row-enemy-online td {

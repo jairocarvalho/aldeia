@@ -13,6 +13,14 @@ export interface OnlinePlayerRow {
   vocation: string;
 }
 
+export interface PowerGamerRow {
+  name: string;
+  world: string;
+  level: number;
+  vocation: string;
+  gainedToday: number;
+}
+
 export interface EnemyMember {
   name: string;
   rank: string;
@@ -22,6 +30,8 @@ export interface EnemyMember {
   level: number;
   previousLevel: number | null;
   online: boolean;
+  hunting: boolean;
+  gainedToday: number | null;
   leveledUpAt: string | null;
   profileUrl: string;
   updatedAt: string;

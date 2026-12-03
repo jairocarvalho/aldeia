@@ -59,7 +59,11 @@ export interface AppSettings {
   pollIntervalSeconds: number;
   jitterSeconds: number;
   enemyGuildName: string;
+  onlyEnemyList: boolean;
 }
+
+export const TITLE_BAZAAR = "Aldeia Trade Bazaar";
+export const TITLE_ENEMY_ONLY = "A Firma Enemy list";
 
 export interface EnemyMember {
   name: string;
@@ -70,6 +74,8 @@ export interface EnemyMember {
   level: number;
   previousLevel: number | null;
   online: boolean;
+  hunting: boolean;
+  gainedToday: number | null;
   leveledUpAt: string | null;
   profileUrl: string;
   updatedAt: string;

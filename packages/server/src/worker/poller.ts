@@ -52,8 +52,7 @@ async function runPollCycle(): Promise<void> {
   running = true;
   const started = Date.now();
   try {
-    const rules = listRules();
-    const types = requiredBazaarTypes(rules);
+    const appSettings = getSettings();
 
     const enemyPromise = runEnemyPollCycle().catch((err) => {
       const message =
@@ -65,6 +64,25 @@ async function runPollCycle(): Promise<void> {
       }
       return `Enemy: ${message}`;
     });
+
+    if (appSettings.onlyEnemyList) {
+      const enemyErr = await enemyPromise;
+      replaceCurrentMatches([]);
+      emitMatches([]);
+      updatePollStatus({
+        lastPollAt: new Date().toISOString(),
+        lastError: typeof enemyErr === "string" ? enemyErr : null,
+        lastDurationMs: Date.now() - started,
+        lastMatchCount: 0,
+        contentHash: hashMatches([]),
+      });
+      emitStatus(getPollStatus());
+      if (typeof enemyErr !== "string") backoffMultiplier = 1;
+      return;
+    }
+
+    const rules = listRules();
+    const types = requiredBazaarTypes(rules);
 
     if (types.length === 0) {
       const enemyErr = await enemyPromise;
@@ -104,11 +122,10 @@ async function runPollCycle(): Promise<void> {
     replaceCurrentMatches(matches);
     emitMatches(matches);
 
-    const settings = getSettings();
     if (prev.contentHash && contentHash !== prev.contentHash) {
       for (const m of matches) {
         if (shouldAlert(m.ruleId, m.listingId, m.comparedPrice)) {
-          notifyMatch(m, settings);
+          notifyMatch(m, appSettings);
           markAlerted(m.ruleId, m.listingId, m.comparedPrice);
         }
       }

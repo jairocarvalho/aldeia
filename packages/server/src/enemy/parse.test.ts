@@ -6,6 +6,8 @@ import {
   parseGuildMembersFromHtml,
   parseGuildWorld,
   parseWhoIsOnlineFromHtml,
+  parsePowergamersFromHtml,
+  collectPowergamersUntilMinGain,
 } from "./parse.js";
 
 const fixtureRoot = path.resolve(
@@ -38,5 +40,44 @@ const whoHtml = fs.readFileSync(
 const online = parseWhoIsOnlineFromHtml(whoHtml);
 assert(online.length === 2, "online count");
 assert(online.some((p) => p.name === "Emed"), "emed online");
+
+const pgHtml = fs.readFileSync(
+  path.join(fixtureRoot, "enemy-powergamers-sample.html"),
+  "utf8",
+);
+const powergamers = parsePowergamersFromHtml(pgHtml);
+assert(powergamers.length === 2, "powergamers count");
+const harry = powergamers.find((p) => p.name === "Harryzin");
+assert(harry?.gainedToday === 131_781, "harry gained today");
+assert(harry?.world === "Trimera", "harry world");
+
+const merged = collectPowergamersUntilMinGain([
+  [
+    {
+      name: "A",
+      world: "Trimera",
+      level: 50,
+      vocation: "Knight",
+      gainedToday: 5000,
+    },
+    {
+      name: "B",
+      world: "Trimera",
+      level: 40,
+      vocation: "Knight",
+      gainedToday: 1500,
+    },
+  ],
+  [
+    {
+      name: "C",
+      world: "Trimera",
+      level: 30,
+      vocation: "Knight",
+      gainedToday: 9000,
+    },
+  ],
+]);
+assert(merged.length === 1 && merged[0].name === "A", "stop at min gain");
 
 console.log("enemy.parse.test ok");

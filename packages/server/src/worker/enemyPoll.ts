@@ -16,8 +16,14 @@ export async function runEnemyPollCycle(): Promise<void> {
     return;
   }
 
-  const { world, members, onlinePlayers } = await fetchEnemySnapshot(guildName);
-  const alerts = syncEnemiesFromPoll(members, onlinePlayers, world);
+  const { world, members, onlinePlayers, powergamers } =
+    await fetchEnemySnapshot(guildName);
+  const alerts = syncEnemiesFromPoll(
+    members,
+    onlinePlayers,
+    powergamers,
+    world,
+  );
   const enemies = listEnemies();
   emitEnemyStatus(enemies);
 

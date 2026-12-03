@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS enemy_members (
   level INTEGER NOT NULL,
   previous_level INTEGER,
   online INTEGER NOT NULL DEFAULT 0,
+  hunting INTEGER NOT NULL DEFAULT 0,
+  gained_today INTEGER,
   leveled_up_at TEXT,
   profile_url TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -76,6 +78,7 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   pollIntervalSeconds: "75",
   jitterSeconds: "15",
   enemyGuildName: "Exercito Vermelho",
+  onlyEnemyList: "true",
 };
 
 export const LEVEL_UP_BADGE_MS = 12 * 60 * 60 * 1000;

@@ -1,25 +1,65 @@
 import { fetchAldeiaPage } from "../http/aldeiaFetch.js";
+import { parseTotalPages } from "../bazaar/parse.js";
 import {
   guildPageUrl,
   parseGuildMembersFromHtml,
   parseGuildWorld,
   parseWhoIsOnlineFromHtml,
+  parsePowergamersFromHtml,
+  powergamersPageUrl,
   WHO_IS_ONLINE_URL,
+  POWERGAMERS_MIN_GAIN,
 } from "./parse.js";
-import type { GuildMemberRow, OnlinePlayerRow } from "./types.js";
+import type {
+  GuildMemberRow,
+  OnlinePlayerRow,
+  PowerGamerRow,
+} from "./types.js";
 
 export interface EnemyFetchResult {
   world: string;
   members: GuildMemberRow[];
   onlinePlayers: OnlinePlayerRow[];
+  powergamers: PowerGamerRow[];
+}
+
+export async function fetchAllPowergamers(): Promise<PowerGamerRow[]> {
+  const all: PowerGamerRow[] = [];
+  const seen = new Set<string>();
+  let page = 1;
+  let maxPages = 1;
+
+  while (page <= maxPages) {
+    const html = await fetchAldeiaPage(powergamersPageUrl(page));
+    maxPages = Math.max(maxPages, parseTotalPages(html));
+    const rows = parsePowergamersFromHtml(html);
+    if (rows.length === 0) break;
+
+    let stop = false;
+    for (const row of rows) {
+      if (row.gainedToday < POWERGAMERS_MIN_GAIN) {
+        stop = true;
+        break;
+      }
+      const key = row.name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      all.push(row);
+    }
+    if (stop) break;
+    page++;
+  }
+
+  return all;
 }
 
 export async function fetchEnemySnapshot(
   guildName: string,
 ): Promise<EnemyFetchResult> {
-  const [guildHtml, whoHtml] = await Promise.all([
+  const [guildHtml, whoHtml, powergamers] = await Promise.all([
     fetchAldeiaPage(guildPageUrl(guildName)),
     fetchAldeiaPage(WHO_IS_ONLINE_URL),
+    fetchAllPowergamers(),
   ]);
 
   const world = parseGuildWorld(guildHtml);
@@ -34,5 +74,5 @@ export async function fetchEnemySnapshot(
 
   const onlinePlayers = parseWhoIsOnlineFromHtml(whoHtml);
 
-  return { world, members, onlinePlayers };
+  return { world, members, onlinePlayers, powergamers };
 }

@@ -8,6 +8,8 @@ import {
   type EnemyMember,
   BAZAAR_TYPES,
   LEVEL_UP_BADGE_MS,
+  TITLE_BAZAAR,
+  TITLE_ENEMY_ONLY,
   type UnitKind,
   type BazaarType,
 } from "./api";
@@ -71,20 +73,26 @@ function formatLimitPrice(match: Match): string {
   return `${formatBrl(match.limitPrice)} / ${suffix}`;
 }
 
-const PAGE_TITLE = "Aldeia Trade Bazaar";
-
-function titleWithCount(count: number): string {
-  return count > 0 ? `(${count}) ${PAGE_TITLE}` : PAGE_TITLE;
+function titleWithCount(pageTitle: string, count: number): string {
+  return count > 0 ? `(${count}) ${pageTitle}` : pageTitle;
 }
 
-function useDocumentTitle(matches: Match[]): void {
+function useDocumentTitle(
+  onlyEnemy: boolean,
+  matches: Match[],
+  enemies: EnemyMember[],
+): void {
+  const pageTitle = onlyEnemy ? TITLE_ENEMY_ONLY : TITLE_BAZAAR;
+  const count = onlyEnemy
+    ? enemies.filter((e) => e.online).length
+    : matches.length;
+
   const prevCount = useRef<number | null>(null);
   const blinkTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const count = matches.length;
-    const base = titleWithCount(count);
+    const base = titleWithCount(pageTitle, count);
     const increased =
       prevCount.current !== null && count > prevCount.current && count > 0;
     prevCount.current = count;
@@ -101,16 +109,18 @@ function useDocumentTitle(matches: Match[]): void {
     if (!increased) {
       document.title = base;
       return () => {
-        document.title = PAGE_TITLE;
+        document.title = pageTitle;
       };
     }
 
-    const alert = `● ${count} match${count !== 1 ? "es" : ""}`;
+    const alert = onlyEnemy
+      ? `● ${count} online`
+      : `● ${count} match${count !== 1 ? "es" : ""}`;
     let showAlert = true;
-    document.title = `${alert} · ${PAGE_TITLE}`;
+    document.title = `${alert} · ${pageTitle}`;
     blinkTimer.current = setInterval(() => {
       showAlert = !showAlert;
-      document.title = showAlert ? `${alert} · ${PAGE_TITLE}` : base;
+      document.title = showAlert ? `${alert} · ${pageTitle}` : base;
     }, 1000);
     stopTimer.current = setTimeout(() => {
       clearBlink();
@@ -119,9 +129,9 @@ function useDocumentTitle(matches: Match[]): void {
 
     return () => {
       clearBlink();
-      document.title = titleWithCount(matches.length);
+      document.title = titleWithCount(pageTitle, count);
     };
-  }, [matches]);
+  }, [onlyEnemy, matches, enemies, count, pageTitle]);
 }
 
 const emptyRuleForm = {
@@ -138,9 +148,13 @@ const emptyRuleForm = {
 function StatusBar({
   status,
   matchCount,
+  onlyEnemy,
+  enemyOnlineCount,
 }: {
   status: PollStatus;
   matchCount: number;
+  onlyEnemy: boolean;
+  enemyOnlineCount: number;
 }) {
   return (
     <div className="status-bar">
@@ -173,16 +187,29 @@ function StatusBar({
           </svg>
         }
       />
-      <StatusItem
-        title="Matches ativos"
-        value={String(matchCount)}
-        icon={
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <circle cx="8" cy="8" r="4" />
-            <circle cx="8" cy="8" r="6" opacity="0.45" />
-          </svg>
-        }
-      />
+      {onlyEnemy ? (
+        <StatusItem
+          title="Inimigos online"
+          value={String(enemyOnlineCount)}
+          icon={
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <circle cx="8" cy="8" r="4" />
+              <circle cx="8" cy="8" r="6" opacity="0.45" />
+            </svg>
+          }
+        />
+      ) : (
+        <StatusItem
+          title="Matches ativos"
+          value={String(matchCount)}
+          icon={
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <circle cx="8" cy="8" r="4" />
+              <circle cx="8" cy="8" r="6" opacity="0.45" />
+            </svg>
+          }
+        />
+      )}
       {status.lastDurationMs != null && (
         <StatusItem
           title="Duração do último fetch"
@@ -226,7 +253,7 @@ function EnemyStatusTable({
           <th>Nome</th>
           <th>Vocação</th>
           <th>Level</th>
-          <th>Online</th>
+          <th>Status</th>
           <th>Upou</th>
         </tr>
       </thead>
@@ -250,11 +277,25 @@ function EnemyStatusTable({
               <td className="small">{m.vocation}</td>
               <td>{m.level}</td>
               <td>
-                {m.online ? (
-                  <span className="pill pill-online">Online</span>
-                ) : (
-                  <span className="pill pill-offline">Offline</span>
-                )}
+                <span className="status-pills">
+                  {m.online ? (
+                    <span className="pill pill-online">Online</span>
+                  ) : (
+                    <span className="pill pill-offline">Offline</span>
+                  )}
+                  {m.hunting ? (
+                    <span
+                      className="pill pill-hunting"
+                      title={
+                        m.gainedToday != null
+                          ? `Gained today: ${m.gainedToday.toLocaleString("pt-BR")} XP`
+                          : "No ranking powergamers"
+                      }
+                    >
+                      Caçando
+                    </span>
+                  ) : null}
+                </span>
               </td>
               <td>
                 {up && m.previousLevel != null ? (
@@ -331,10 +372,184 @@ function MatchesTable({ matches }: { matches: Match[] }) {
   );
 }
 
+type TabId = "matches" | "enemies" | "rules" | "settings";
+
+function AppTitle({ onlyEnemy }: { onlyEnemy: boolean }) {
+  if (onlyEnemy) {
+    return (
+      <h1 className="app-title">
+        <span className="badge badge-brand">A Firma</span>
+        <span className="app-title__suffix">Enemy list</span>
+      </h1>
+    );
+  }
+  return <h1>{TITLE_BAZAAR}</h1>;
+}
+
+function AppSettingsPanel({
+  settings,
+  setSettings,
+  setTab,
+  status,
+  imageLib,
+  syncingImages,
+  setSyncingImages,
+  setError,
+  setImageLib,
+}: {
+  settings: AppSettings;
+  setSettings: (s: AppSettings) => void;
+  setTab: (t: TabId) => void;
+  status: PollStatus | null;
+  imageLib: { count: number; lastUpdated: string | null } | null;
+  syncingImages: boolean;
+  setSyncingImages: (v: boolean) => void;
+  setError: (m: string | null) => void;
+  setImageLib: (v: { count: number; lastUpdated: string | null }) => void;
+}) {
+  return (
+    <section className="panel settings">
+      <h2>Modo do app</h2>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={settings.onlyEnemyList}
+          onChange={(e) =>
+            void api
+              .patchSettings({ onlyEnemyList: e.target.checked })
+              .then((s) => {
+                setSettings(s.settings);
+                if (s.settings.onlyEnemyList) setTab("enemies");
+              })
+          }
+        />
+        <span>Somente Enemy list (esconde Trade Bazaar)</span>
+      </label>
+
+      <h2>Alertas</h2>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={settings.soundEnabled}
+          onChange={(e) =>
+            void api
+              .patchSettings({ soundEnabled: e.target.checked })
+              .then((s) => setSettings(s.settings))
+          }
+        />
+        <span>Som no Windows (beep)</span>
+      </label>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={settings.desktopNotifyEnabled}
+          onChange={(e) =>
+            void api
+              .patchSettings({ desktopNotifyEnabled: e.target.checked })
+              .then((s) => setSettings(s.settings))
+          }
+        />
+        <span>Notificação desktop</span>
+      </label>
+
+      {!settings.onlyEnemyList ? (
+        <>
+          <h2>Ícones do bazaar</h2>
+          <p className="muted small">
+            {imageLib
+              ? `${imageLib.count} itens na biblioteca${
+                  imageLib.lastUpdated
+                    ? ` · atualizado ${formatWhen(imageLib.lastUpdated)}`
+                    : ""
+                }`
+              : "Carregando biblioteca…"}
+          </p>
+          <button
+            type="button"
+            disabled={syncingImages}
+            onClick={() => {
+              setSyncingImages(true);
+              void api
+                .syncImageLibrary()
+                .then((r) => {
+                  setImageLib({
+                    count: r.libraryCount,
+                    lastUpdated: new Date().toISOString(),
+                  });
+                })
+                .catch((err) =>
+                  setError(
+                    err instanceof Error ? err.message : "Sync de imagens falhou",
+                  ),
+                )
+                .finally(() => setSyncingImages(false));
+            }}
+          >
+            {syncingImages
+              ? "Varrendo trade…"
+              : "Varrer trade e atualizar ícones"}
+          </button>
+        </>
+      ) : null}
+
+      <h2>Inimigos (guild)</h2>
+      <label>
+        Nome da guild no site
+        <input
+          type="text"
+          value={settings.enemyGuildName}
+          onChange={(e) =>
+            void api
+              .patchSettings({ enemyGuildName: e.target.value })
+              .then((s) => setSettings(s.settings))
+          }
+          placeholder="Exercito Vermelho"
+        />
+      </label>
+      <p className="muted small">
+        Lista de membros, nível e presença online atualizados a cada poll.
+      </p>
+
+      <h2>Polling</h2>
+      <label>
+        Intervalo base (segundos)
+        <input
+          type="number"
+          min={30}
+          max={600}
+          value={settings.pollIntervalSeconds}
+          onChange={(e) =>
+            void api
+              .patchSettings({
+                pollIntervalSeconds: Number(e.target.value),
+              })
+              .then((s) => setSettings(s.settings))
+          }
+        />
+      </label>
+      <label>
+        Jitter (± segundos)
+        <input
+          type="number"
+          min={0}
+          max={120}
+          value={settings.jitterSeconds}
+          onChange={(e) =>
+            void api
+              .patchSettings({ jitterSeconds: Number(e.target.value) })
+              .then((s) => setSettings(s.settings))
+          }
+        />
+      </label>
+      {status?.lastError ? (
+        <p className="alert alert-warn">Último erro: {status.lastError}</p>
+      ) : null}
+    </section>
+  );
+}
+
 export function App() {
-  const [tab, setTab] = useState<
-    "matches" | "enemies" | "rules" | "settings"
-  >("matches");
+  const [tab, setTab] = useState<TabId>("enemies");
   const [matches, setMatches] = useState<Match[]>([]);
   const [enemies, setEnemies] = useState<EnemyMember[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
@@ -349,7 +564,27 @@ export function App() {
   } | null>(null);
   const [syncingImages, setSyncingImages] = useState(false);
 
-  useDocumentTitle(matches);
+  const onlyEnemy = settings?.onlyEnemyList ?? true;
+  const enemyOnlineCount = enemies.filter((e) => e.online).length;
+  useDocumentTitle(onlyEnemy, matches, enemies);
+
+  const settingsPanel = settings ? (
+    <AppSettingsPanel
+      settings={settings}
+      setSettings={setSettings}
+      setTab={setTab}
+      status={status}
+      imageLib={imageLib}
+      syncingImages={syncingImages}
+      setSyncingImages={setSyncingImages}
+      setError={setError}
+      setImageLib={setImageLib}
+    />
+  ) : (
+    <section className="panel settings">
+      <p className="muted">Carregando configurações…</p>
+    </section>
+  );
 
   const refreshRules = useCallback(async () => {
     const { rules: r } = await api.getRules();
@@ -357,15 +592,22 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (onlyEnemy) {
+      setTab((t) => (t === "matches" || t === "rules" ? "enemies" : t));
+      return;
+    }
     void refreshRules();
+    void api.getMatches().then((m) => setMatches(m.matches));
+    void api.getImageLibraryStats().then(setImageLib);
+  }, [onlyEnemy, refreshRules]);
+
+  useEffect(() => {
     void api.getSettings().then((s) => setSettings(s.settings));
     void api.getStatus().then((s) => {
       setStatus(s.status);
       setSettings(s.settings);
     });
-    void api.getMatches().then((m) => setMatches(m.matches));
     void api.getEnemies().then((e) => setEnemies(e.enemies));
-    void api.getImageLibraryStats().then(setImageLib);
 
     const es = new EventSource("/api/events");
     es.onmessage = (ev) => {
@@ -429,25 +671,33 @@ export function App() {
       maxUnitPrice: rule.maxUnitPrice ?? "",
       unit: rule.unit,
     });
-    setTab("rules");
+    if (!onlyEnemy) setTab("rules");
   }
+
+  const tabItems: { id: TabId; label: string }[] = [
+    { id: "matches", label: "Matches ativos" },
+    { id: "enemies", label: "Enemy Status" },
+    { id: "rules", label: "Regras" },
+    { id: "settings", label: "Configurações" },
+  ];
 
   return (
     <div className="app">
       <header className="header">
-        <h1>Aldeia Trade Bazaar</h1>
-        {status && <StatusBar status={status} matchCount={matches.length} />}
+        <AppTitle onlyEnemy={onlyEnemy} />
+        {status && (
+          <StatusBar
+            status={status}
+            matchCount={matches.length}
+            onlyEnemy={onlyEnemy}
+            enemyOnlineCount={enemyOnlineCount}
+          />
+        )}
       </header>
 
+      {!onlyEnemy ? (
       <nav className="tabs">
-        {(
-          [
-            ["matches", "Matches ativos"],
-            ["enemies", "Enemy Status"],
-            ["rules", "Regras"],
-            ["settings", "Configurações"],
-          ] as const
-        ).map(([id, label]) => (
+        {tabItems.map(({ id, label }) => (
           <button
             key={id}
             type="button"
@@ -466,10 +716,11 @@ export function App() {
           </button>
         ))}
       </nav>
+      ) : null}
 
       {error ? <div className="alert alert-error">{error}</div> : null}
 
-      {tab === "matches" && (
+      {!onlyEnemy && tab === "matches" && (
         <section className="panel">
           <h2>Oportunidades</h2>
           {matches.length === 0 ? (
@@ -481,25 +732,28 @@ export function App() {
         </section>
       )}
 
-      {tab === "enemies" && (
-        <section className="panel">
-          <h2>
-            Enemy Status
-            {settings?.enemyGuildName ? (
-              <span className="muted small">
-                {" "}
-                · {settings.enemyGuildName}
-              </span>
-            ) : null}
-          </h2>
-          <EnemyStatusTable
-            enemies={enemies}
-            guildName={settings?.enemyGuildName ?? ""}
-          />
-        </section>
+      {(onlyEnemy || tab === "enemies") && (
+        <>
+          <section className="panel">
+            <h2>
+              Enemy Status
+              {settings?.enemyGuildName ? (
+                <span className="muted small">
+                  {" "}
+                  · {settings.enemyGuildName}
+                </span>
+              ) : null}
+            </h2>
+            <EnemyStatusTable
+              enemies={enemies}
+              guildName={settings?.enemyGuildName ?? ""}
+            />
+          </section>
+          {onlyEnemy ? settingsPanel : null}
+        </>
       )}
 
-      {tab === "rules" && (
+      {!onlyEnemy && tab === "rules" && (
         <section className="panel grid-2">
           <div>
             <h2>Regras ({rules.length})</h2>
@@ -660,122 +914,7 @@ export function App() {
         </section>
       )}
 
-      {tab === "settings" && settings && (
-        <section className="panel settings">
-          <h2>Alertas</h2>
-          <label className="toggle">
-            <input
-              type="checkbox"
-              checked={settings.soundEnabled}
-              onChange={(e) =>
-                void api
-                  .patchSettings({ soundEnabled: e.target.checked })
-                  .then((s) => setSettings(s.settings))
-              }
-            />
-            <span>Som no Windows (beep)</span>
-          </label>
-          <label className="toggle">
-            <input
-              type="checkbox"
-              checked={settings.desktopNotifyEnabled}
-              onChange={(e) =>
-                void api
-                  .patchSettings({ desktopNotifyEnabled: e.target.checked })
-                  .then((s) => setSettings(s.settings))
-              }
-            />
-            <span>Notificação desktop</span>
-          </label>
-
-          <h2>Ícones do bazaar</h2>
-          <p className="muted small">
-            {imageLib
-              ? `${imageLib.count} itens na biblioteca${
-                  imageLib.lastUpdated
-                    ? ` · atualizado ${formatWhen(imageLib.lastUpdated)}`
-                    : ""
-                }`
-              : "Carregando biblioteca…"}
-          </p>
-          <button
-            type="button"
-            disabled={syncingImages}
-            onClick={() => {
-              setSyncingImages(true);
-              void api
-                .syncImageLibrary()
-                .then((r) => {
-                  setImageLib({
-                    count: r.libraryCount,
-                    lastUpdated: new Date().toISOString(),
-                  });
-                })
-                .catch((err) =>
-                  setError(
-                    err instanceof Error ? err.message : "Sync de imagens falhou",
-                  ),
-                )
-                .finally(() => setSyncingImages(false));
-            }}
-          >
-            {syncingImages ? "Varrendo trade…" : "Varrer trade e atualizar ícones"}
-          </button>
-
-          <h2>Inimigos (guild)</h2>
-          <label>
-            Nome da guild no site
-            <input
-              type="text"
-              value={settings.enemyGuildName}
-              onChange={(e) =>
-                void api
-                  .patchSettings({ enemyGuildName: e.target.value })
-                  .then((s) => setSettings(s.settings))
-              }
-              placeholder="Exercito Vermelho"
-            />
-          </label>
-          <p className="muted small">
-            Lista de membros, nível e presença online atualizados a cada poll.
-          </p>
-
-          <h2>Polling</h2>
-          <label>
-            Intervalo base (segundos)
-            <input
-              type="number"
-              min={30}
-              max={600}
-              value={settings.pollIntervalSeconds}
-              onChange={(e) =>
-                void api
-                  .patchSettings({
-                    pollIntervalSeconds: Number(e.target.value),
-                  })
-                  .then((s) => setSettings(s.settings))
-              }
-            />
-          </label>
-          <label>
-            Jitter (± segundos)
-            <input
-              type="number"
-              min={0}
-              max={120}
-              value={settings.jitterSeconds}
-              onChange={(e) =>
-                void api
-                  .patchSettings({ jitterSeconds: Number(e.target.value) })
-                  .then((s) => setSettings(s.settings))
-              }
-            />
-          </label>
-          {status?.lastError ? (
-            <p className="alert alert-warn">Último erro: {status.lastError}</p>
-          ) : null}
-        </section>
-      )}
+      {!onlyEnemy && tab === "settings" ? settingsPanel : null}
     </div>
   );
 }

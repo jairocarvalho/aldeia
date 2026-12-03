@@ -1,6 +1,25 @@
 import type Database from "better-sqlite3";
 import { LEVEL_UP_BADGE_MS } from "./schema.js";
-import type { EnemyMember, GuildMemberRow, OnlinePlayerRow } from "../enemy/types.js";
+import type {
+  EnemyMember,
+  GuildMemberRow,
+  OnlinePlayerRow,
+  PowerGamerRow,
+} from "../enemy/types.js";
+
+export function runEnemyMemberMigrations(database: Database.Database): void {
+  const cols = database
+    .prepare("PRAGMA table_info(enemy_members)")
+    .all() as { name: string }[];
+  if (!cols.some((c) => c.name === "hunting")) {
+    database.exec(
+      "ALTER TABLE enemy_members ADD COLUMN hunting INTEGER NOT NULL DEFAULT 0",
+    );
+  }
+  if (!cols.some((c) => c.name === "gained_today")) {
+    database.exec("ALTER TABLE enemy_members ADD COLUMN gained_today INTEGER");
+  }
+}
 
 const PROFILE_BASE = "https://aldeiaonline.com/characterprofile.php?name=";
 
@@ -22,6 +41,8 @@ function rowToEnemy(row: Record<string, unknown>): EnemyMember {
     level: row.level as number,
     previousLevel: (row.previous_level as number | null) ?? null,
     online: Boolean(row.online),
+    hunting: Boolean(row.hunting),
+    gainedToday: (row.gained_today as number | null) ?? null,
     leveledUpAt: (row.leveled_up_at as string | null) ?? null,
     profileUrl: row.profile_url as string,
     updatedAt: row.updated_at as string,
@@ -37,6 +58,7 @@ export function listEnemyMembers(db: Database.Database): EnemyMember[] {
 
 export function compareEnemyMembers(a: EnemyMember, b: EnemyMember): number {
   if (a.online !== b.online) return a.online ? -1 : 1;
+  if (a.hunting !== b.hunting) return a.hunting ? -1 : 1;
   const aUp = isLevelUpBadgeActive(a);
   const bUp = isLevelUpBadgeActive(b);
   if (aUp !== bUp) return aUp ? -1 : 1;
@@ -58,12 +80,20 @@ export function applyEnemyPollSnapshot(
   db: Database.Database,
   roster: GuildMemberRow[],
   onlinePlayers: OnlinePlayerRow[],
+  powergamers: PowerGamerRow[],
   world: string,
 ): EnemyPollAlerts {
   const onlineByName = new Map<string, OnlinePlayerRow>();
   for (const p of onlinePlayers) {
     if (p.world === world) {
       onlineByName.set(normalizeCharacterName(p.name), p);
+    }
+  }
+
+  const powerByName = new Map<string, PowerGamerRow>();
+  for (const p of powergamers) {
+    if (p.world === world && p.gainedToday > 0) {
+      powerByName.set(normalizeCharacterName(p.name), p);
     }
   }
 
@@ -77,8 +107,8 @@ export function applyEnemyPollSnapshot(
   const upsert = db.prepare(
     `INSERT INTO enemy_members (
       name, rank, title, vocation, world, level, previous_level,
-      online, leveled_up_at, profile_url, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      online, hunting, gained_today, leveled_up_at, profile_url, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     ON CONFLICT(name) DO UPDATE SET
       rank = excluded.rank,
       title = excluded.title,
@@ -87,6 +117,8 @@ export function applyEnemyPollSnapshot(
       level = excluded.level,
       previous_level = excluded.previous_level,
       online = excluded.online,
+      hunting = excluded.hunting,
+      gained_today = excluded.gained_today,
       leveled_up_at = excluded.leveled_up_at,
       profile_url = excluded.profile_url,
       updated_at = datetime('now')`,
@@ -127,6 +159,8 @@ export function applyEnemyPollSnapshot(
       }
 
       const wasOnline = prev?.online ?? false;
+      const powerHit = powerByName.get(normalizeCharacterName(m.name));
+      const hunting = powerHit != null;
       const member: EnemyMember = {
         name: m.name,
         rank: m.rank,
@@ -136,6 +170,8 @@ export function applyEnemyPollSnapshot(
         level,
         previousLevel,
         online,
+        hunting,
+        gainedToday: hunting ? powerHit.gainedToday : null,
         leveledUpAt,
         profileUrl: profileUrl(m.name),
         updatedAt: new Date().toISOString(),
@@ -150,6 +186,8 @@ export function applyEnemyPollSnapshot(
         member.level,
         member.previousLevel,
         member.online ? 1 : 0,
+        member.hunting ? 1 : 0,
+        member.gainedToday,
         member.leveledUpAt,
         member.profileUrl,
       );
