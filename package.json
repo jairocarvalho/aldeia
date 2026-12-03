@@ -1,0 +1,21 @@
+{
+  "name": "aldeia-trader",
+  "private": true,
+  "workspaces": [
+    "packages/server",
+    "packages/web"
+  ],
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,green \"npm run dev -w @aldeia-trader/server\" \"npm run dev -w @aldeia-trader/web\"",
+    "dev:server": "npm run dev -w @aldeia-trader/server",
+    "dev:web": "npm run dev -w @aldeia-trader/web",
+    "build": "npm run build -w @aldeia-trader/web && npm run build -w @aldeia-trader/server",
+    "start": "npm run build && cross-env SERVE_WEB=1 npm run start -w @aldeia-trader/server",
+    "once": "npm run once -w @aldeia-trader/server",
+    "sync-images": "npm run sync-images -w @aldeia-trader/server"
+  }
+}

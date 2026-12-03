@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="distribution" content="Global" />
+	<meta name="robots" content="index,follow" />
+	<meta name="description" content="Aldeia Online - old-school medieval RPG server. Relive the nostalgia of the golden age. Create your account for free!" />
+	<meta name="keywords" content="aldeia, ot, open tibia server, opentibia, tibia, 7.1, old school" />
+	<title translate="no" class="notranslate">Aldeia Online - OpenTibia</title>
+	<link rel="stylesheet" type="text/css" href="layout/css/aldeia.css?v=45" />
+		<link rel="stylesheet" type="text/css" href="layout/css/bazaar.css?v=23" />
+			<link rel="stylesheet" type="text/css" href="layout/css/tradebazaar.css?v=3" />
+		<link rel="icon" type="image/png" href="layout/images/favicon.png" />
+		<!-- Turnstile carregado aqui (e nao pagina a pagina): o widget de login do
+	     header aparece no site inteiro, e as paginas de registro/criar char
+	     tambem tem o deles. -->
+	<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+	</head>
+<body>
+
+<section id="pandaac">
+
+	<!-- =================== HEADER (logo centralizada, sem fundo) =================== -->
+	<header id="header">
+		<a href="home.php" id="logo" title="Aldeia Online - Home Page">
+			<img src="layout/images/logo.webp" alt="Aldeia - Nostalgic RPG Game World">
+		</a>
+	</header>
+
+	<!-- backdrop do menu mobile (fecha a gaveta ao tocar fora) -->
+	<div id="sidebar-backdrop" aria-hidden="true"></div>
+
+	<div id="content-container">
+
+		<!-- =================== SIDEBAR ESQUERDA (vira gaveta no mobile) =================== -->
+		<aside id="sidebar">
+			<button type="button" id="sidebar-close" aria-label="Close menu">&times;</button>
+
+			<!-- Caixa MINHA CONTA (login REAL do Znote) -->
+			<section class="box" id="account-box">
+				<div class="box-inner">
+					<div class="box-title">My Account</div>
+					<div id="sidebar-widget">
+											<form class="js-loading-form" action="login.php" method="post">
+														<label for="sl-name">Account:</label>
+							<input type="text" id="sl-name" name="username" autocomplete="off">
+							<label for="sl-pass">Password:</label>
+							<input type="password" id="sl-pass" name="password">
+														<input type="submit" class="button js-loading-btn" data-loading-text="Logging in..." value="Log In">
+							<input type="hidden" name="token" value="7a2d385b8152ae42bfa903918c30e3f92593485a" />						</form>
+												<div class="widget-links">
+							<a href="register.php">New account</a><br>
+							<a href="sub.php?page=recover">forgot password?</a>
+						</div>
+										</div>
+				</div>
+			</section>
+
+			<!-- Botão DOWNLOAD (destaque verde) -->
+			<a class="btn-download" href="https://www.mediafire.com/file/s950gjar140afpq/AldeiaLauncher_Setup_v3.0.11.exe/file" target="_blank" rel="noopener">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+				<span>Download</span>
+			</a>
+
+			<!-- Menu de navegação (banners, links para as páginas reais) -->
+			<section class="box" id="nav-box">
+				<div class="box-inner">
+					<ul id="sidebar-menu" translate="no" class="notranslate">
+						<li class="mcat">
+							<button type="button" class="mcat-head">News</button>
+							<ul class="mcat-sub">
+								<li><a href="home.php">Latest News</a></li>
+								<li><a href="patchnotes.php">Patch Notes</a></li>
+							</ul>
+						</li>
+						<li class="mcat">
+							<button type="button" class="mcat-head">Account</button>
+							<ul class="mcat-sub">
+																<li><a href="register.php">Create Account</a></li>
+								<li><a href="sub.php?page=login">My Account</a></li>
+								<li><a href="sub.php?page=recover">Lost Account</a></li>
+								<li><a href="shop.php">Shop</a></li>
+															</ul>
+						</li>
+						<li class="mcat">
+							<button type="button" class="mcat-head">Community</button>
+							<ul class="mcat-sub">
+								<li><a href="sub.php?page=charactersearch">Character Search</a></li>
+								<li><a href="highscores.php">Highscores</a></li>
+								<li><a href="powergamers.php">Powergamers</a></li>
+								<li><a href="sub.php?page=whoisonline">Who Is Online</a></li>
+								<li><a href="guilds.php">Guilds</a></li>
+								<li><a href="deaths.php">Latest Deaths</a></li>
+								<li><a href="killers.php">Killers</a></li>
+								<li><a href="bans.php">Banishments</a></li>
+								<li><a href="streamers.php">Streamers</a></li>
+								<li><a href="houses.php">Houses</a></li>
+							</ul>
+						</li>
+						<li class="mcat">
+							<button type="button" class="mcat-head">Bazaar</button>
+							<ul class="mcat-sub">
+								<li><a href="charbazaar.php">Char Bazaar</a></li>
+								<li><a href="tradebazaar.php" data-also="tradebazaar tradebazaar_checkout.php">Trade Bazaar</a></li>							</ul>
+						</li>
+						<li class="mcat">
+							<button type="button" class="mcat-head">Library</button>
+							<ul class="mcat-sub">
+								<li><a href="https://wiki.aldeiaonline.com/" target="_blank" rel="noopener">Wiki</a></li>
+								<li><a href="gallery.php">Gallery</a></li>
+								<li><a href="serverinfo.php">Server Info</a></li>
+							</ul>
+						</li>
+						<li class="mcat">
+							<button type="button" class="mcat-head">Support</button>
+							<ul class="mcat-sub">
+								<li><a href="support.php">Help Center</a></li>
+																<li><a href="team.php">Aldeia Team</a></li>
+								<li><a href="rules.php">Rules</a></li>
+							</ul>
+						</li>
+											</ul>
+				</div>
+			</section>
+
+		</aside>
+
+		<!-- =================== COLUNA CENTRAL =================== -->
+		<div id="main-container">
+
+			<!-- barra central: alinhada com o topo das colunas laterais -->
+			<nav id="infobar">
+				<ul>
+					<li class="menu-toggle-li">
+						<button type="button" id="menu-toggle" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+							<span>Menu</span>
+						</button>
+					</li>
+					<li>
+						<a href="home.php" title="Home page">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 11l9-8 9 8M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
+							<span>Home</span>
+						</a>
+					</li>
+					<li class="infobar-sep" aria-hidden="true"></li>
+					<li>
+						<a href="https://discord.gg/RzYb92Qagm" target="_blank" rel="noopener">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20 4.4A19.8 19.8 0 0 0 15.1 3l-.25.5a14.7 14.7 0 0 1 4.35 2.2 13.9 13.9 0 0 0-12.4 0A14.7 14.7 0 0 1 11.15 3.5L10.9 3A19.8 19.8 0 0 0 6 4.4C2.9 9 2 13.5 2.4 17.9A19.9 19.9 0 0 0 8.4 21l1.3-1.8a12.9 12.9 0 0 1-2-1l.5-.36a14.2 14.2 0 0 0 11.6 0l.5.36a12.9 12.9 0 0 1-2 1L19.6 21a19.9 19.9 0 0 0 6-3.1c.5-5.1-.9-9.6-3.6-13.5ZM9.3 15.3c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm5.4 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
+							<span translate="no" class="notranslate">Discord</span>
+						</a>
+					</li>
+					<li>
+						<a href="https://www.instagram.com/aldeiaonline_/" target="_blank" rel="noopener">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M7 2.5h10A4.5 4.5 0 0 1 21.5 7v10a4.5 4.5 0 0 1-4.5 4.5H7A4.5 4.5 0 0 1 2.5 17V7A4.5 4.5 0 0 1 7 2.5Z"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1.3" fill="currentColor"/></svg>
+							<span>Instagram</span>
+						</a>
+					</li>
+					<li>
+						<a href="https://www.mediafire.com/file/s950gjar140afpq/AldeiaLauncher_Setup_v3.0.11.exe/file" target="_blank" rel="noopener">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+							<span>Download</span>
+						</a>
+					</li>
+					<li class="infobar-sep" aria-hidden="true"></li>
+										<li class="infobar-online">
+						<span class="status-dot"></span>
+												<a href="sub.php?page=whoisonline"><b id="topbar-online">207</b> Online</a>
+											</li>
+					<li class="infobar-lang"><div id="google_translate_element" style="display:none;"></div>
+
+<div id="translateWidget" class="translate-widget">
+        <button type="button"
+            class="translate-flag"
+            title="Português"
+            data-lang="pt"
+            onclick="setSiteLanguage('pt')"><svg viewBox="0 0 24 16"><rect width="24" height="16" fill="#009C3B"/><polygon points="12,2 22,8 12,14 2,8" fill="#FFDF00"/><circle cx="12" cy="8" r="4" fill="#002776"/></svg></button>
+        <button type="button"
+            class="translate-flag"
+            title="English"
+            data-lang="en"
+            onclick="setSiteLanguage('en')"><svg viewBox="0 0 24 16"><rect width="24" height="16" fill="#B22234"/><rect y="1.23" width="24" height="1.23" fill="#fff"/><rect y="3.69" width="24" height="1.23" fill="#fff"/><rect y="6.15" width="24" height="1.23" fill="#fff"/><rect y="8.62" width="24" height="1.23" fill="#fff"/><rect y="11.08" width="24" height="1.23" fill="#fff"/><rect y="13.54" width="24" height="1.23" fill="#fff"/><rect width="10" height="8.62" fill="#3C3B6E"/></svg></button>
+        <button type="button"
+            class="translate-flag"
+            title="Español"
+            data-lang="es"
+            onclick="setSiteLanguage('es')"><svg viewBox="0 0 24 16"><rect width="24" height="16" fill="#AA151B"/><rect y="4" width="24" height="8" fill="#F1BF00"/></svg></button>
+        <button type="button"
+            class="translate-flag"
+            title="Polski"
+            data-lang="pl"
+            onclick="setSiteLanguage('pl')"><svg viewBox="0 0 24 16"><rect width="24" height="16" fill="#fff"/><rect y="8" width="24" height="8" fill="#DC143C"/></svg></button>
+        <button type="button"
+            class="translate-flag"
+            title="Svenska"
+            data-lang="sv"
+            onclick="setSiteLanguage('sv')"><svg viewBox="0 0 24 16"><rect width="24" height="16" fill="#006AA7"/><rect x="8" width="3" height="16" fill="#FECC00"/><rect y="6.5" width="24" height="3" fill="#FECC00"/></svg></button>
+    </div>
+
+<style>
+.translate-widget {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 500;
+    display: flex;
+    gap: 4px;
+    background: rgba(20, 12, 4, .55);
+    border: 1px solid rgba(200, 150, 12, .4);
+    border-radius: 6px;
+    padding: 5px 6px;
+    backdrop-filter: blur(2px);
+}
+.translate-flag {
+    background: none;
+    border: none;
+    cursor: pointer;
+    line-height: 1;
+    padding: 3px;
+    border-radius: 4px;
+    transition: transform .15s, background .15s;
+}
+.translate-flag svg {
+    display: block;
+    width: 22px;
+    height: auto;
+    border-radius: 2px;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.35);
+}
+.translate-flag:hover {
+    transform: scale(1.18);
+    background: rgba(200, 150, 12, .25);
+}
+.translate-flag.active {
+    background: rgba(200, 150, 12, .4);
+}
+/* Esconde a barra/UI padrão que o Google injeta (o próprio Google varia a
+   combinação de classes entre versões, então cobrimos todas as conhecidas). */
+.goog-te-banner-frame,
+.goog-te-banner-frame.skiptranslate,
+iframe.skiptranslate,
+iframe.goog-te-banner-frame,
+.goog-te-ftab-frame,
+iframe.goog-te-ftab-frame,
+.goog-te-ftab,
+.goog-te-gadget-icon,
+#goog-gt-tt,
+.goog-tooltip,
+.goog-tooltip:hover,
+.goog-text-highlight {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    width: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+}
+/* Pega qualquer iframe extra que o Google injete direto no body (id começa
+   sempre com ":", ex. ":1.container") — cobertura ampla como último recurso. */
+body > iframe[id^=":"] {
+    display: none !important;
+}
+/* O Google injeta um estilo inline "top: 40px !important" no <html> ou <body>
+   pra abrir espaço pra barra dele — como a barra está escondida, isso só
+   deixaria um vão em branco no topo se não travarmos de volta em 0. */
+html, body {
+    top: 0 !important;
+    margin-top: 0 !important;
+}
+/* Nome próprio no meio de uma frase traduzida: o Google vê só o token (texto
+   do span, em tamanho 0) e o nome real é desenhado a partir do data-pn. */
+.pn { font-size: 0; }
+.pn::after { content: attr(data-pn); font-size: var(--pn-fs); }
+/* O Google embrulha o texto traduzido em <font style="vertical-align: inherit">.
+   Direto numa célula com vertical-align: middle, o invólucro herda "middle" e o
+   texto traduzido desce ~2px em relação ao que ficou de fora (o número em <b> do
+   Status do servidor parecia "subir" em português). Um invólucro inline fica
+   na linha de base, onde o texto original estava. */
+font[style*="vertical-align: inherit"] { vertical-align: baseline !important; }
+@media (max-width: 600px) {
+    .translate-widget { top: 6px; left: 6px; padding: 4px 5px; }
+    .translate-flag svg { width: 19px; }
+}
+</style>
+
+<script src="layout/js/proper-nouns.js?v=1792265743"></script>
+<script src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" async></script>
+<script>
+// A página NÃO tem um único idioma de origem: o site em si está em inglês, mas
+// as notícias (znote_news) são escritas em português. Declarar pageLanguage:'en'
+// fazia o Google tratar as notícias como inglês e devolvê-las quase intactas, e
+// fazia a bandeira EN ser um "voltar ao original" (= português nas notícias) em
+// vez de uma tradução. Por isso não declaramos origem nenhuma: o Google detecta
+// ('auto'), o cookie vira /auto/<lang>, e TODA bandeira — EN inclusive — é uma
+// tradução de verdade.
+var SOURCE_LANG = 'auto';
+
+// Visitante antigo pode ter um cookie /en/xx gravado pela versão anterior do
+// widget. O Google lê a ORIGEM do próprio cookie, então deixar /en/xx aí
+// manteria o bug (notícias em português tratadas como inglês) até a pessoa
+// clicar numa bandeira. Reescrevemos pra /auto/xx antes de montar o elemento.
+(function migrateGoogTransCookie() {
+    var match = document.cookie.match(/(?:^|; )googtrans=([^;]*)/);
+    if (!match) return;
+    var parts = decodeURIComponent(match[1]).split('/');
+    var target = parts[2];
+    if (!target || parts[1] === SOURCE_LANG) return;
+    writeGoogTransCookie('/' + SOURCE_LANG + '/' + target);
+})();
+
+function googleTranslateElementInit() {
+    // O element.js é async e pode chegar antes do HTML terminar de ser lido.
+    // Com cookie salvo o Google já traduz ao ser construído, então os nomes
+    // próprios e os textos "mantidos" precisam estar marcados antes disso.
+    whenDomReady(function () {
+        var saved = getGoogTransCookie();
+        prepareForTranslation(saved);
+
+        // pageLanguage:'auto' = sem origem fixa, o Google detecta o idioma do texto.
+        new google.translate.TranslateElement({
+            pageLanguage: SOURCE_LANG,
+            autoDisplay: false
+        }, 'google_translate_element');
+
+        // Se já tem um idioma salvo (cookie), aplica ao carregar a página.
+        if (saved) {
+            applyGoogleTranslate(saved);
+        }
+        // Sem cookie (primeira visita) nada é traduzido e nenhuma bandeira fica
+        // marcada — a página não está "em inglês", ela está como foi escrita.
+        markActiveFlag(saved);
+    });
+}
+
+function whenDomReady(fn) {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', fn);
+    } else {
+        fn();
+    }
+}
+
+// Só mexe na página quando há um idioma escolhido: sem tradução a página fica
+// exatamente como foi escrita (nenhum span, nenhum token).
+var translationArmed = false;
+function prepareForTranslation(langCode) {
+    if (!langCode || translationArmed) return;
+    translationArmed = true;
+    applyKeepLang(langCode);
+    protectProperNouns(document.body);
+    padNoTranslateSpaces(document.body);
+}
+
+// O Google come o espaço entre o texto traduzido e um trecho translate="no"
+// ("Posted by <span>GM Aldeia</span>" virava "Postado porGM Aldeia"). Espaço
+// que está DENTRO do trecho protegido ele não toca — então o espaço vizinho é
+// movido pra dentro dele.
+function padNoTranslateSpaces(root) {
+    root.querySelectorAll('.notranslate, [translate="no"]').forEach(function (el) {
+        if (el.tagName === 'OPTION' || el.hasAttribute('data-keep-lang') ||
+            window.getComputedStyle(el).display.indexOf('inline') !== 0) return;
+        var before = textBeside(el, 'previousSibling'), after = textBeside(el, 'nextSibling');
+        if (before && /\S\s+$/.test(before.nodeValue) && !/^\s/.test(el.textContent)) {
+            before.nodeValue = before.nodeValue.replace(/\s+$/, '');
+            el.insertBefore(document.createTextNode(' '), el.firstChild);
+        }
+        if (after && /^\s+\S/.test(after.nodeValue) && !/\s$/.test(el.textContent)) {
+            after.nodeValue = after.nodeValue.replace(/^\s+/, '');
+            el.appendChild(document.createTextNode(' '));
+        }
+    });
+}
+
+// O texto vizinho de um elemento, subindo pelos pais inline quando ele é o
+// primeiro/último filho (<a><span>Nome</span></a> -> o texto antes do <a>).
+function textBeside(el, direction) {
+    var cur = el;
+    while (!cur[direction] && cur.parentNode && cur.parentNode !== document.body &&
+           window.getComputedStyle(cur.parentNode).display.indexOf('inline') === 0) {
+        cur = cur.parentNode;
+    }
+    var sibling = cur[direction];
+    return sibling && sibling.nodeType === 3 ? sibling : null;
+}
+
+// ---------------------------------------------------------------------------
+// Nomes próprios nunca são traduzidos: o Google transformava Inferna em
+// "Inferno"/"Piekło", Aldeia em "Village", Plains of Havoc, nomes de item,
+// monstro e cidade em palavras comuns. O glossário (layout/js/proper-nouns.js,
+// gerado a partir do items.xml, dos monstros e da lista de magias) vale pra
+// página inteira. "exact" compara maiúsculas/minúsculas (Bear o monstro fica,
+// "bear" o verbo é traduzido); "ci" não (mana fluid, exura vita).
+//
+// Duas formas de proteger, conforme onde o nome está:
+// - Sozinho no texto (célula, link, rótulo): <span translate="no">, como o nt().
+// - No meio de uma frase: translate="no" partiria a frase em pedaços traduzidos
+//   separadamente ("Hoje, o Aldeia cresceu" virava "Today, theAldeiaIt grew").
+//   Então o nome vira um TOKEN dentro de um <span class="pn" data-pn="Nome">:
+//   o Google traduz a frase inteira com o token no lugar (ele não traduz
+//   "X7Q12") e o CSS desenha o nome real a partir do data-pn, com o token em
+//   tamanho 0. Testado em en/es/pl/sv: a frase sai fluente e o nome intacto.
+// ---------------------------------------------------------------------------
+var PROPER_NOUN_TOKEN = 'X7Q';
+var properNounSeq = 0;
+
+var PROPER_NOUN_PATTERNS = (function () {
+    var glossary = window.ALDEIA_PROPER_NOUNS;
+    if (!glossary) return [];
+    function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+    function build(list, flags) {
+        // Letra/dígito colado antes ou depois = é parte de outra palavra.
+        // O plural (s/es) acompanha o nome: "Ice Rapiers" fica inteiro.
+        return new RegExp('(?<![\\p{L}\\p{N}])(?:' + list.map(escapeRe).join('|') + ')(?:e?s)?(?![\\p{L}\\p{N}])', flags);
+    }
+    try {
+        return [build(glossary.ci, 'giu'), build(glossary.exact, 'gu')];
+    } catch (e) {
+        return []; // navegador sem lookbehind: segue sem a proteção, como antes
+    }
+})();
+
+var PROPER_NOUN_SKIP_TAGS = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEXTAREA: 1, INPUT: 1, SELECT: 1, OPTION: 1, CODE: 1, PRE: 1 };
+
+// O Google embrulha todo texto traduzido em <font style="vertical-align: inherit;">.
+function isGoogleFont(el) {
+    return el.tagName === 'FONT' && el.style && el.style.verticalAlign === 'inherit';
+}
+
+function skipForProperNouns(el) {
+    for (; el && el !== document; el = el.parentNode) {
+        if (el.nodeType !== 1) continue;
+        if (PROPER_NOUN_SKIP_TAGS[el.tagName] || el.namespaceURI === 'http://www.w3.org/2000/svg') return true;
+        if (el.isContentEditable || isGoogleFont(el)) return true;
+        if (el.getAttribute('translate') === 'no' || el.classList.contains('notranslate') || el.classList.contains('pn')) return true;
+    }
+    return false;
+}
+
+function properNounSpan(term, parent) {
+    var span = document.createElement('span');
+    span.className = 'pn';
+    span.setAttribute('data-pn', term);
+    // O token fica com font-size 0; o nome (::after) usa o tamanho do texto em volta.
+    span.style.setProperty('--pn-fs', window.getComputedStyle(parent).fontSize);
+    span.textContent = PROPER_NOUN_TOKEN + (++properNounSeq);
+    span.setAttribute('data-pn-token', span.textContent);
+    properNounTerms[span.textContent] = term;
+    return span;
+}
+
+// O nome é todo o texto do bloco em que está? Sobe pelos elementos inline:
+// "<strong>Inferna</strong> está vivo" é frase (vira token), "<td>Thais</td>" não.
+function standsAlone(el, term) {
+    while (el && el !== document.body && window.getComputedStyle(el).display.indexOf('inline') === 0) {
+        el = el.parentNode;
+    }
+    return !!el && el.textContent.trim() === term;
+}
+
+function wrapProperNouns(node, re) {
+    var text = node.nodeValue, parent = node.parentNode, m;
+    re.lastIndex = 0;
+    m = re.exec(text);
+    if (m && standsAlone(parent, m[0])) {
+        // O nome é o texto todo do bloco (célula, link, rótulo): translate="no"
+        // basta e não quebra frase nenhuma.
+        var lead = text.slice(0, m.index), tail = text.slice(m.index + m[0].length);
+        var whole = document.createElement('span');
+        whole.setAttribute('translate', 'no');
+        whole.className = 'notranslate';
+        whole.textContent = m[0];
+        if (lead) parent.insertBefore(document.createTextNode(lead), node);
+        parent.insertBefore(whole, node);
+        if (tail) parent.insertBefore(document.createTextNode(tail), node);
+        parent.removeChild(node);
+        return;
+    }
+    var frag = document.createDocumentFragment(), last = 0;
+    re.lastIndex = 0;
+    while ((m = re.exec(text))) {
+        if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+        frag.appendChild(properNounSpan(m[0], parent));
+        last = re.lastIndex;
+    }
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    parent.replaceChild(frag, node);
+}
+
+function protectProperNouns(root) {
+    if (!translationArmed || !PROPER_NOUN_PATTERNS.length || !root || !root.parentNode) return;
+    PROPER_NOUN_PATTERNS.forEach(function (re) {
+        var found = [];
+        if (root.nodeType === 3) {
+            found.push(root);
+        } else if (root.nodeType === 1) {
+            var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            for (var n = walker.nextNode(); n; n = walker.nextNode()) found.push(n);
+        }
+        found.forEach(function (node) {
+            if (!node.parentNode) return;
+            re.lastIndex = 0;
+            if (re.test(node.nodeValue) && !skipForProperNouns(node.parentNode)) wrapProperNouns(node, re);
+        });
+    });
+    // <option> não aceita <span> dentro: se o texto inteiro da opção é um nome
+    // (cidade, mundo), a própria opção é marcada.
+    if (root.nodeType === 1) {
+        var options = root.tagName === 'OPTION' ? [root] : root.querySelectorAll('option');
+        Array.prototype.forEach.call(options, function (opt) {
+            var label = opt.textContent.trim();
+            var whole = PROPER_NOUN_PATTERNS.some(function (re) {
+                re.lastIndex = 0;
+                var m = re.exec(label);
+                return m && m[0] === label;
+            });
+            if (whole) {
+                opt.setAttribute('translate', 'no');
+                opt.classList.add('notranslate');
+            }
+        });
+    }
+}
+
+// O Google nem sempre devolve o token dentro do span dele: às vezes puxa uma
+// palavra vizinha pra dentro (pl: "Serwer X7Q3") ou, num <strong> que só tem o
+// nome, tira o token do span e põe outra palavra no lugar. Roda no
+// MutationObserver, antes da tela ser pintada:
+// 1. span cujo texto não é mais só o token: desembrulha (o conteúdo fica, o
+//    span sai — senão o texto traduzido ficaria invisível em tamanho 0);
+// 2. token solto no texto traduzido: vira o nome real, em translate="no".
+var properNounTerms = {};
+
+function nameFromToken(token) {
+    var span = document.createElement('span');
+    span.setAttribute('translate', 'no');
+    span.className = 'notranslate';
+    span.textContent = properNounTerms[token];
+    return span;
+}
+
+function repairAfterGoogle(roots) {
+    var tokenRe = new RegExp(PROPER_NOUN_TOKEN + '\\d+', 'g');
+    roots.forEach(function (root) {
+        if (!root || !root.isConnected) return;
+        var host = root.nodeType === 1 ? root : root.parentNode;
+        if (!host) return;
+        var spans = Array.prototype.slice.call(host.querySelectorAll('.pn'));
+        var own = host.closest && host.closest('.pn');
+        if (own) spans.push(own);
+        spans.forEach(function (span) {
+            if (!span.parentNode || span.textContent === span.getAttribute('data-pn-token')) return;
+            while (span.firstChild) span.parentNode.insertBefore(span.firstChild, span);
+            span.parentNode.removeChild(span);
+        });
+        var scope = own && !own.isConnected ? host.parentNode : host;
+        if (!scope) return;
+        var walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+        var loose = [];
+        for (var n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (n.nodeValue.indexOf(PROPER_NOUN_TOKEN) === -1) continue;
+            if (n.parentNode.closest('.pn')) continue; // token no lugar certo
+            loose.push(n);
+        }
+        loose.forEach(function (node) {
+            var text = node.nodeValue, frag = document.createDocumentFragment(), last = 0, m;
+            tokenRe.lastIndex = 0;
+            while ((m = tokenRe.exec(text))) {
+                if (!properNounTerms[m[0]]) continue;
+                if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+                frag.appendChild(nameFromToken(m[0]));
+                last = tokenRe.lastIndex;
+            }
+            if (!last) return;
+            if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+            node.parentNode.replaceChild(frag, node);
+        });
+    });
+}
+
+// Copiar texto traduzido levaria o token ("the X7Q2 worlds"), não o nome que
+// o CSS desenha. Na cópia, cada span de token e cada token solto voltam a ser
+// o nome.
+document.addEventListener('copy', function (e) {
+    var selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !e.clipboardData || !properNounSeq) return;
+    var holder = document.createElement('div');
+    for (var i = 0; i < selection.rangeCount; i++) holder.appendChild(selection.getRangeAt(i).cloneContents());
+    var tokenRe = new RegExp(PROPER_NOUN_TOKEN + '\\d+', 'g');
+    if (!holder.querySelector('.pn') && !tokenRe.test(holder.textContent)) return;
+    holder.querySelectorAll('.pn').forEach(function (span) {
+        span.parentNode.replaceChild(document.createTextNode(span.getAttribute('data-pn')), span);
+    });
+    // Fora da tela só pra o innerText respeitar as quebras de linha; notranslate
+    // pra nem o glossário nem o Google mexerem nele.
+    holder.className = 'notranslate';
+    holder.style.cssText = 'position:fixed;left:-9999px;top:0;white-space:pre-wrap';
+    document.body.appendChild(holder);
+    var text = holder.innerText.replace(tokenRe, function (token) { return properNounTerms[token] || token; });
+    document.body.removeChild(holder);
+    e.clipboardData.setData('text/plain', text);
+    e.preventDefault();
+});
+
+// ---------------------------------------------------------------------------
+// Texto escrito num idioma nunca é traduzido pra esse mesmo idioma. As notícias
+// são escritas em português: com a bandeira BR o Google fazia pt->pt e
+// reescrevia o texto ("O TIBIA OLD VIVE" voltava como "O Tibia Velho Vive").
+// Quem escreve o HTML marca o bloco com data-keep-lang="pt" (ou "en" pros
+// patch notes); com essa mesma bandeira ativa o bloco fica como foi escrito.
+// ---------------------------------------------------------------------------
+function applyKeepLang(langCode) {
+    document.querySelectorAll('[data-keep-lang]').forEach(function (el) {
+        if (el.getAttribute('data-keep-lang') === langCode) {
+            el.classList.add('notranslate');
+            el.setAttribute('translate', 'no');
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// O Google remonta a frase em volta de tags inline e às vezes deixa um espaço
+// antes da pontuação que vinha depois da tag ("server , with"). Só mexe no
+// texto do próprio Google (os <font> dele) — o texto original nunca é alterado.
+// ---------------------------------------------------------------------------
+function tidyTranslatedSpacing() {
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    var texts = [];
+    for (var n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n);
+    function fromGoogle(t) { return t.parentNode && isGoogleFont(t.parentNode); }
+    texts.forEach(function (t, i) {
+        // Texto logo depois de um nome que saiu de um token (repairAfterGoogle).
+        var afterName = t.previousSibling && t.previousSibling.nodeType === 1 &&
+            t.previousSibling.classList.contains('notranslate');
+        if (!fromGoogle(t) && !afterName) return;
+        var v = t.nodeValue
+            .replace(/\s+([,.;:!?)\]])/g, '$1')
+            .replace(/([(\[])\s+/g, '$1');
+        if (v !== t.nodeValue) t.nodeValue = v;
+        // Pontuação no começo deste pedaço: o espaço ficou no fim dos anteriores
+        // (às vezes num pedaço que é só espaço).
+        if (!/^[,.;:!?)\]]/.test(v)) return;
+        for (var j = i - 1; j >= 0 && fromGoogle(texts[j]); j--) {
+            if (!/\s$/.test(texts[j].nodeValue)) break;
+            texts[j].nodeValue = texts[j].nodeValue.replace(/\s+$/, '');
+            if (texts[j].nodeValue) break;
+        }
+    });
+}
+
+function getGoogTransCookie() {
+    var match = document.cookie.match(/(?:^|; )googtrans=([^;]*)/);
+    if (!match) return null;
+    // formato do cookie: /auto/xx (visitantes antigos podem ter /en/xx — o
+    // destino continua sendo o terceiro segmento, então os dois funcionam, e o
+    // cookie antigo é reescrito como /auto/xx na próxima troca de bandeira).
+    var parts = decodeURIComponent(match[1]).split('/');
+    return parts[2] || null;
+}
+
+function setGoogTransCookie(langCode) {
+    writeGoogTransCookie('/' + SOURCE_LANG + '/' + langCode);
+}
+
+// O Google também grava o googtrans no domínio pai (.aldeiaonline.com). Com a
+// troca de idioma recarregando a página, todos os níveis precisam dizer o
+// mesmo — senão o cookie antigo de outro nível ganha e o idioma não muda.
+function writeGoogTransCookie(value) {
+    document.cookie = 'googtrans=' + value + '; path=/';
+    var parts = window.location.hostname.split('.');
+    for (var i = 0; i < parts.length - 1; i++) {
+        document.cookie = 'googtrans=' + value + '; path=/; domain=.' + parts.slice(i).join('.');
+    }
+}
+
+function applyGoogleTranslate(langCode) {
+    var select = document.querySelector('#google_translate_element select.goog-te-combo');
+    if (!select) {
+        // widget ainda não carregou — tenta de novo em breve
+        setTimeout(function () { applyGoogleTranslate(langCode); }, 300);
+        return;
+    }
+    select.value = langCode;
+    select.dispatchEvent(new Event('change'));
+}
+
+function markActiveFlag(langCode) {
+    document.querySelectorAll('.translate-flag').forEach(function (btn) {
+        btn.classList.toggle('active', !!langCode && btn.getAttribute('data-lang') === langCode);
+    });
+}
+
+function setSiteLanguage(langCode) {
+    var previous = getGoogTransCookie();
+    markActiveFlag(langCode);
+
+    // Toda bandeira é igual agora, EN inclusive: grava /auto/<lang> e traduz.
+    // Não existe mais "voltar ao original" — veja o comentário em SOURCE_LANG.
+    setGoogTransCookie(langCode);
+
+    // Com uma tradução já aplicada, troca de idioma recarrega: os blocos
+    // "mantidos" mudam conforme o idioma e o texto que saiu dos tokens (veja
+    // repairAfterGoogle) não é do Google, ele não saberia desfazer.
+    if (previous && previous !== langCode) {
+        window.location.reload();
+        return;
+    }
+    prepareForTranslation(langCode);
+    applyGoogleTranslate(langCode);
+}
+
+// O Google Translate injeta widgets extras (ícone flutuante "G", barra, etc.)
+// com nomes de classe ofuscados/randomizados que mudam entre versões — não dá
+// pra confiar em seletor CSS fixo por classe. Em vez disso: qualquer elemento
+// novo que apareça como filho direto do <body> e não seja algo nosso é escondido
+// automaticamente, não importa o nome da classe.
+var KNOWN_BODY_IDS = [
+    'google_translate_element', 'translateWidget', 'accountOverlay',
+    'giantSpider',
+    'pandaac', // wrapper principal do site novo (header.php/footer.php) - nao e da entry_page
+    'bazaar-cancel-modal', // popup do Char Bazaar no footer.php (char_bazaar_cancel_popup)
+];
+var KNOWN_BODY_CLASSES = ['bg', 'wrap'];
+
+function hideStrayGoogleWidgets() {
+    Array.prototype.forEach.call(document.body.children, function (el) {
+        var tag = el.tagName;
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT') return;
+        if (el.id && KNOWN_BODY_IDS.indexOf(el.id) !== -1) return;
+        if (el.classList && KNOWN_BODY_CLASSES.some(function (c) { return el.classList.contains(c); })) return;
+        el.style.setProperty('display', 'none', 'important');
+    });
+}
+
+// O Google Translate reescreve o texto direto no DOM, sem disparar nenhum
+// evento/callback de "terminei" — a forma confiável de saber que o texto mudou
+// é observar mutações no body e reagir (debounced, pra não rodar a cada
+// caractere enquanto ele troca vários nós de uma vez).
+(function () {
+    // Este script roda antes do <script> principal da página (que define
+    // fitAllAutofitText) — por isso a checagem de existência fica dentro do
+    // callback (chamado bem depois, de forma assíncrona), nunca aqui fora.
+    var debounceTimer = null;
+    var observer = new MutationObserver(function (mutations) {
+        // Esconder widgets estranhos roda na hora (não precisa esperar o
+        // debounce) — é barato e queremos sumir com eles o quanto antes.
+        hideStrayGoogleWidgets();
+
+        // Conteúdo que o JS da página insere depois (modais, listas) também
+        // passa pelo glossário — antes do Google chegar nele. O texto que o
+        // próprio Google insere (dentro dos <font> dele) é pulado; o que ele
+        // escreve dentro de um span de token é corrigido aqui, antes da pintura.
+        var googleWrote = [];
+        mutations.forEach(function (m) {
+            var target = m.target.nodeType === 1 ? m.target : m.target.parentNode;
+            if (target && target.closest && (target.closest('.pn') || target.closest('font[style*="vertical-align"]'))) {
+                googleWrote.push(m.target);
+                return;
+            }
+            Array.prototype.forEach.call(m.addedNodes, function (node) {
+                if (node.nodeType === 1 && isGoogleFont(node)) {
+                    googleWrote.push(m.target);
+                } else if (node.parentNode && !skipForProperNouns(node.nodeType === 1 ? node : node.parentNode)) {
+                    protectProperNouns(node);
+                }
+            });
+        });
+        if (googleWrote.length) repairAfterGoogle(googleWrote);
+
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(function () {
+            tidyTranslatedSpacing();
+            if (typeof fitAllAutofitText === 'function') {
+                fitAllAutofitText();
+            }
+        }, 350);
+    });
+
+    document.addEventListener('DOMContentLoaded', function () {
+        prepareForTranslation(getGoogTransCookie());
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+})();
+</script>
+</li>
+				</ul>
+			</nav>
+
+			<!-- =================== MAIN (pergaminho) - conteúdo das páginas PHP =================== -->
+			<main id="main">
+				<div id="content">
+<div class="heading ib-heading"><h1>Trade Bazaar</h1><span class="ib-crumb">Bazaar › Trade Bazaar</span><div class="heading-rule"></div></div>	<p class="bz-intro">Buy Trimera items with real money. The items arrive by parcel at the depot of your character's home town. Fixed price. Items are listed in the game: right-click an item and choose <b>Trade Bazaar</b>. One item per listing. Bags and backpacks are sold only with runes, ammunition or coins inside, including bags inside bags.</p>
+	<div class="bz-filter">
+		<b>Type</b>
+				<a class="bz-tab on" href="tradebazaar.php?type=all&amp;sort=price&amp;dir=asc">All</a>
+				<a class="bz-tab" href="tradebazaar.php?type=runes&amp;sort=price&amp;dir=asc">Runes</a>
+				<a class="bz-tab" href="tradebazaar.php?type=ammo&amp;sort=price&amp;dir=asc">Ammunition</a>
+				<a class="bz-tab" href="tradebazaar.php?type=bags&amp;sort=price&amp;dir=asc">Bags &amp; backpacks</a>
+				<a class="bz-tab" href="tradebazaar.php?type=weapons&amp;sort=price&amp;dir=asc">Weapons</a>
+				<a class="bz-tab" href="tradebazaar.php?type=armors&amp;sort=price&amp;dir=asc">Armors</a>
+				<a class="bz-tab" href="tradebazaar.php?type=shields&amp;sort=price&amp;dir=asc">Shields</a>
+				<a class="bz-tab" href="tradebazaar.php?type=helmets_legs&amp;sort=price&amp;dir=asc">Helmets &amp; legs</a>
+				<a class="bz-tab" href="tradebazaar.php?type=amulets&amp;sort=price&amp;dir=asc">Amulets</a>
+				<a class="bz-tab" href="tradebazaar.php?type=rings&amp;sort=price&amp;dir=asc">Rings</a>
+				<a class="bz-tab" href="tradebazaar.php?type=boots&amp;sort=price&amp;dir=asc">Boots</a>
+				<a class="bz-tab" href="tradebazaar.php?type=gold&amp;sort=price&amp;dir=asc">Gold</a>
+				<a class="bz-tab" href="tradebazaar.php?type=others&amp;sort=price&amp;dir=asc">Others</a>
+				<span class="bz-spacer"></span>
+		<form method="get" action="tradebazaar.php" class="ib-search">
+			<input type="hidden" name="type" value="all"><input type="hidden" name="sort" value="price"><input type="hidden" name="dir" value="asc">
+			<input type="text" name="q" value="" placeholder="Search item" maxlength="40">
+		</form>
+	</div>
+	<div class="bz-filter">
+		<b>Sort</b>
+				<a class="bz-tab on" href="tradebazaar.php?type=all&amp;sort=price&amp;dir=asc">Lowest price</a>
+				<a class="bz-tab" href="tradebazaar.php?type=all&amp;sort=ends&amp;dir=asc">Ending soon</a>
+			</div>
+	<div class="table-scroll">
+	<table class="tibia bz-table bz-list ib-list">
+		<tr class="bz-head"><th class="bz-c-pos">#</th><th></th><th><a class="bz-sort" href="tradebazaar.php?type=all&amp;sort=name&amp;dir=asc">Items</a></th><th><a class="bz-sort" href="tradebazaar.php?type=all&amp;sort=seller&amp;dir=asc">Seller</a></th><th class="num" aria-sort="ascending"><a class="bz-sort on" href="tradebazaar.php?type=all&amp;sort=price&amp;dir=desc">Price<span class="bz-sort-arrow" aria-hidden="true">&#9650;</span></a></th><th><a class="bz-sort" href="tradebazaar.php?type=all&amp;sort=ends&amp;dir=asc">Ends in</a></th><th></th></tr>
+				<tr>
+			<td class="bz-c-pos">1</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2168.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">life ring</span></span><span class="bz-sub">Listing #3142 · <span translate="no" class="notranslate">brand-new</span></span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Otto</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">11h 28m</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3142">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">2</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2463.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">plate armor</span></span><span class="bz-sub">Listing #3149</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Otto</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">11h 42m</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3149">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">3</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2268.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">19 sudden death runes</span></span><span class="bz-sub">Listing #3208</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Abandono De Incapaz</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-perunit">1 rune = R$&nbsp;0,53</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">23h 31m</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3208">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">4</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2006.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">40 vials</span></span><span class="bz-sub">Listing #3212</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Abandono De Incapaz</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-perunit">1 vial = R$&nbsp;0,25</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">23h 37m</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3212">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">5</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2304.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">39 great fireball runes (3 backpacks)</span></span><span class="bz-sub">Listing #3214</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Abandono De Incapaz</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-perunit">1 rune = R$&nbsp;0,26</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">23h 45m</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3214">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">6</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2463.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">plate armor</span></span><span class="bz-sub">Listing #3224</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Embeer Claw</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 01h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3224">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">7</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2647.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">plate legs</span></span><span class="bz-sub">Listing #3229</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Embeer Claw</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 01h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3229">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">8</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2463.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">plate armor</span></span><span class="bz-sub">Listing #3230</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Embeer Claw</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 01h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3230">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">9</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2525.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">dwarven shield</span></span><span class="bz-sub">Listing #3232</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Embeer Claw</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 01h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3232">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">10</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2273.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">40 ultimate healing runes (2 backpacks)</span></span><span class="bz-sub">Listing #3235</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Nada Ve</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-perunit">1 rune = R$&nbsp;0,25</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 02h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3235">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">11</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2268.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">20 sudden death runes</span></span><span class="bz-sub">Listing #3253</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Narsha</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-perunit">1 rune = R$&nbsp;0,50</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 05h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3253">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">12</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2168.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">life ring</span></span><span class="bz-sub">Listing #3255 · <span translate="no" class="notranslate">brand-new</span></span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Buble</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 05h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3255">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">13</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2268.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">20 sudden death runes</span></span><span class="bz-sub">Listing #3257</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Narsha</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-perunit">1 rune = R$&nbsp;0,50</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 05h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3257">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">14</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2152.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">25 platinum coins (2,5k)</span></span><span class="bz-sub">Listing #3266</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Lorde Meliodas</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-perunit">1k = R$&nbsp;4,00</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 07h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3266">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">15</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2304.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">40 great fireball runes (2 backpacks)</span></span><span class="bz-sub">Listing #3275</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Unstopable</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-perunit">1 rune = R$&nbsp;0,25</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 10h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3275">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">16</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2214.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">ring of healing</span></span><span class="bz-sub">Listing #3300 · <span translate="no" class="notranslate">brand-new</span></span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Eedt</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 17h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3300">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">17</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2273.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">40 ultimate healing runes (2 backpacks)</span></span><span class="bz-sub">Listing #3308</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Substituto</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-perunit">1 rune = R$&nbsp;0,25</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 17h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3308">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">18</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2434.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">dragon hammer</span></span><span class="bz-sub">Listing #3320</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Cerrebe</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 17h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3320">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">19</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2435.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">dwarven axe</span></span><span class="bz-sub">Listing #3322</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Cerrebe</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 17h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3322">View</a></td>
+		</tr>
+				<tr>
+			<td class="bz-c-pos">20</td>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2273.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">40 ultimate healing runes (2 backpacks)</span></span><span class="bz-sub">Listing #3339</span></td>
+			<td class="ib-c-seller"><span translate="no" class="notranslate">Psyopss</span></td>
+			<td class="num bz-c-price"><span class="bz-price">R$ 10,00</span><span class="bz-perunit">1 rune = R$&nbsp;0,25</span><span class="bz-methods-tag">Pix</span></td>
+			<td class="bz-c-ends">1d 20h</td>
+			<td class="ctr bz-c-view"><a class="bz-view" href="tradebazaar.php?item=3339">View</a></td>
+		</tr>
+			</table>
+	</div>
+	<nav class="pager" aria-label="Pages"><span class="pager-off">&laquo; Previous</span><span class="pager-current" aria-current="page">1</span><a href="?type=all&amp;sort=price&amp;dir=asc&amp;page=2">2</a><a href="?type=all&amp;sort=price&amp;dir=asc&amp;page=3">3</a><span class="pager-gap">&hellip;</span><a href="?type=all&amp;sort=price&amp;dir=asc&amp;page=7">7</a><a href="?type=all&amp;sort=price&amp;dir=asc&amp;page=2">Next &raquo;</a></nav>	<p class="bz-count">139 listings · page 1 of 7 · Trimera only</p>
+
+	<h3>Recently sold</h3>
+	<div class="table-scroll">
+	<table class="tibia bz-table ib-list">
+		<tr><th></th><th>Items</th><th class="num">Price</th><th>Sold</th></tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2152.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">100 platinum coins (10k)</span></span></td>
+			<td class="num"><span class="bz-price">R$ 23,00</span><span class="bz-perunit">1k = R$&nbsp;2,30</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2304.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">160 great fireball runes (8 backpacks)</span></span></td>
+			<td class="num"><span class="bz-price">R$ 30,00</span><span class="bz-perunit">1 rune = R$&nbsp;0,19</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2152.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">100 platinum coins (10k)</span></span></td>
+			<td class="num"><span class="bz-price">R$ 19,30</span><span class="bz-perunit">1k = R$&nbsp;1,93</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2160.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">3 crystal coins (30k)</span></span></td>
+			<td class="num"><span class="bz-price">R$ 58,00</span><span class="bz-perunit">1k = R$&nbsp;1,93</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2160.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">2 crystal coins (20k)</span></span></td>
+			<td class="num"><span class="bz-price">R$ 38,60</span><span class="bz-perunit">1k = R$&nbsp;1,93</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2543.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">1746 bolts (18 stacks)</span></span></td>
+			<td class="num"><span class="bz-price">R$ 20,00</span><span class="bz-perunit">100 bolts = R$&nbsp;1,15</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2165.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">stealth ring</span></span><span class="bz-sub"><span translate="no" class="notranslate">brand-new</span></span></td>
+			<td class="num"><span class="bz-price">R$ 20,00</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2273.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">42 ultimate healing runes (3 containers)</span></span></td>
+			<td class="num"><span class="bz-price">R$ 10,00</span><span class="bz-perunit">1 rune = R$&nbsp;0,24</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2273.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">42 ultimate healing runes (3 containers)</span></span></td>
+			<td class="num"><span class="bz-price">R$ 10,00</span><span class="bz-perunit">1 rune = R$&nbsp;0,24</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2304.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">60 great fireball runes (3 backpacks)</span></span></td>
+			<td class="num"><span class="bz-price">R$ 14,00</span><span class="bz-perunit">1 rune = R$&nbsp;0,23</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2273.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">60 ultimate healing runes (3 backpacks)</span></span></td>
+			<td class="num"><span class="bz-price">R$ 13,99</span><span class="bz-perunit">1 rune = R$&nbsp;0,23</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2491.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">crown helmet</span></span></td>
+			<td class="num"><span class="bz-price">R$ 10,00</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2476.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">knight armor</span></span></td>
+			<td class="num"><span class="bz-price">R$ 19,00</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2273.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">60 ultimate healing runes (3 backpacks)</span></span></td>
+			<td class="num"><span class="bz-price">R$ 10,00</span><span class="bz-perunit">1 rune = R$&nbsp;0,17</span></td>
+			<td>01/12/2026</td>
+		</tr>
+				<tr>
+			<td class="ib-c-img"><img src="layout/images/bazaar/items/2152.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>
+			<td class="bz-c-name"><span class="bz-name"><span translate="no" class="notranslate">17k in coins</span></span><span class="bz-sub"><span translate="no" class="notranslate">170 platinum coins (2 stacks)</span></span></td>
+			<td class="num"><span class="bz-price">R$ 38,00</span><span class="bz-perunit">1k = R$&nbsp;2,24</span></td>
+			<td>01/12/2026</td>
+		</tr>
+			</table>
+	</div>
+	<script>
+(function () {
+  function open(id) {
+    var m = document.getElementById(id);
+    if (!m) return;
+    m.classList.add('open');
+    var t = m.querySelector('.bz-turnstile');
+    (function render(tries) {
+      if (!t || t.getAttribute('data-rendered')) return;
+      if (!window.turnstile) { if (tries < 40) setTimeout(function () { render(tries + 1); }, 250); return; }
+      t.setAttribute('data-rendered', '1');
+      window.turnstile.render(t, { sitekey: t.getAttribute('data-sitekey') });
+    })(0);
+    var dev = m.querySelector('input[name=device_id]');
+    if (dev && window.MP_DEVICE_SESSION_ID) dev.value = window.MP_DEVICE_SESSION_ID;
+  }
+  document.addEventListener('click', function (e) {
+    var o = e.target.closest('[data-bz-open]');
+    if (o) { e.preventDefault(); if (!o.hasAttribute('disabled')) open(o.getAttribute('data-bz-open')); return; }
+    var c = e.target.closest('[data-bz-close]');
+    if (c) { e.preventDefault(); c.closest('.bz-modal').classList.remove('open'); return; }
+    if (e.target.classList && e.target.classList.contains('bz-modal')) e.target.classList.remove('open');
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') document.querySelectorAll('.bz-modal.open').forEach(function (m) { m.classList.remove('open'); });
+  });
+})();
+</script>				<div style="clear:both;"></div>
+				</div><!-- /#content -->
+			</main>
+
+			<div id="copyright">
+				<p>Copyright 2026 &copy; Aldeia Online</p>
+				<a class="footer-host" href="https://cliente.controlhost.com.br/aff.php?aff=91" target="_blank" rel="noopener noreferrer nofollow">
+					<span>Site hosted and protected by</span>
+					<img src="layout/images/controlhost.png" alt="Control Host">
+				</a>
+				<p class="muted-footer">Tibia is a registered trademark of <a href="http://www.cipsoft.com" target="_blank" rel="noopener">CipSoft GmbH</a>.
+				This project has no affiliation with CipSoft GmbH.</p>
+			</div>
+		</div><!-- /#main-container -->
+
+		<!-- =================== SIDEBAR DIREITA (widgets) =================== -->
+		<aside id="rightbar">
+
+			<!-- MONSTRO NO ALTAR: cena na altura da logo (pedra + monstro,
+			     Heaven Blossom e Troll Green na base) -->
+			<div class="altar" id="altar">
+				<span class="altar-stone"></span>
+				<span class="altar-plant fl-red p1"></span>
+				<span class="altar-plant fl-green p2"></span>
+				<span class="altar-plant fl-green p3"></span>
+				<span class="altar-plant fl-red p4"></span>
+				<img id="altar-monster" class="altar-monster" alt="">
+			</div>
+
+			<!-- PREMIUM ACCOUNT (checkout direto via shop.php, ASAAS/Stripe) -->
+			<section class="box premium-box" id="premium-box">
+				<div class="box-inner">
+					<div class="box-title">✦ Premium Account ✦</div>
+					<p class="center"><a class="btn-premium" href="shop.php">Get Premium Account</a></p>
+				</div>
+			</section>
+
+			<!-- SERVER STATUS (countdown do server save) -->
+			<section class="box" id="status-box">
+				<div class="box-inner">
+					<div class="box-title">Server Status</div>
+					<div class="status-save">
+						<span class="status-label"><span translate="no" class="notranslate">Server Save</span> (next in)</span>
+						<span id="save-countdown" class="status-countdown">--:--:--</span>
+						<span class="status-subnote">Every day at 8:00 AM (Brasília time)</span>
+					</div>
+				</div>
+			</section>
+
+			<!-- POWERGAMERS (top 5 REAL por exp ganha hoje, via snapshot diario -
+			     engine/function/powergamers.php; fictício se o banco estiver vazio) -->
+			<section class="box" id="power-box">
+				<div class="box-inner">
+					<div class="box-title"><span translate="no" class="notranslate">Powergamers</span></div>
+					<ol id="powergamers">
+					<li><span class="pg-rank">1</span><span class="pg-sprite"><img src="outfits/outfit.php?id=129&amp;head=79&amp;body=114&amp;legs=114&amp;feet=114&amp;addons=0&amp;direction=3" alt=""></span><span class="pg-info"><a class="pg-name" href="characterprofile.php?name=Oberyn+Darkside"><span translate="no" class="notranslate">Oberyn Darkside</span></a><span class="pg-sub" translate="no">Lvl 66 &middot; <span translate="no" class="notranslate">Paladin</span></span></span><span class="pg-xp" translate="no">+264.2k xp</span></li><li><span class="pg-rank">2</span><span class="pg-sprite"><img src="outfits/outfit.php?id=136&amp;head=0&amp;body=114&amp;legs=114&amp;feet=0&amp;addons=0&amp;direction=3" alt=""></span><span class="pg-info"><a class="pg-name" href="characterprofile.php?name=Moonlight"><span translate="no" class="notranslate">Moonlight</span></a><span class="pg-sub" translate="no">Lvl 65 &middot; <span translate="no" class="notranslate">Knight</span></span></span><span class="pg-xp" translate="no">+203.8k xp</span></li><li><span class="pg-rank">3</span><span class="pg-sprite"><img src="outfits/outfit.php?id=134&amp;head=0&amp;body=114&amp;legs=94&amp;feet=114&amp;addons=0&amp;direction=3" alt=""></span><span class="pg-info"><a class="pg-name" href="characterprofile.php?name=Cerberus"><span translate="no" class="notranslate">Cerberus</span></a><span class="pg-sub" translate="no">Lvl 37 &middot; <span translate="no" class="notranslate">Sorcerer</span></span></span><span class="pg-xp" translate="no">+203.4k xp</span></li><li><span class="pg-rank">4</span><span class="pg-sprite"><img src="outfits/outfit.php?id=128&amp;head=94&amp;body=127&amp;legs=127&amp;feet=95&amp;addons=0&amp;direction=3" alt=""></span><span class="pg-info"><a class="pg-name" href="characterprofile.php?name=Metade"><span translate="no" class="notranslate">Metade</span></a><span class="pg-sub" translate="no">Lvl 64 &middot; <span translate="no" class="notranslate">Knight</span></span></span><span class="pg-xp" translate="no">+196.2k xp</span></li><li><span class="pg-rank">5</span><span class="pg-sprite"><img src="outfits/outfit.php?id=134&amp;head=132&amp;body=114&amp;legs=114&amp;feet=78&amp;addons=0&amp;direction=3" alt=""></span><span class="pg-info"><a class="pg-name" href="characterprofile.php?name=Romerosz"><span translate="no" class="notranslate">Romerosz</span></a><span class="pg-sub" translate="no">Lvl 48 &middot; <span translate="no" class="notranslate">Knight</span></span></span><span class="pg-xp" translate="no">+178.6k xp</span></li>					</ol>
+					<p class="box-more"><a href="powergamers.php">View full ranking</a></p>
+				</div>
+			</section>
+
+			<!-- STREAMERS: ate 5 lives sorteadas (ordem aleatoria a cada
+			     carregamento) entre quem esta ao vivo com "aldeiaonline.com" no
+			     titulo (Twitch/YouTube/Kick). O cache continua ordenado por
+			     espectadores (streamers.php e o admin usam essa ordem); o sorteio
+			     e so aqui. Ver engine/function/streamers.php e config.php. -->
+			<section class="box" id="streamers-box">
+				<div class="box-inner">
+					<div class="box-title">Streamers</div>
+					<ul id="streamers">
+						<li class="stream-empty">No one is streaming <span translate="no" class="notranslate">aldeiaonline.com</span> right now.</li>					</ul>
+					<p class="box-more"><a href="streamers.php">View all streams</a></p>
+				</div>
+			</section>
+
+			<!-- DISCORD / COMUNIDADE -->
+			<section class="box" id="discord-box">
+				<div class="box-inner">
+					<div class="box-title">Community</div>
+					<p class="status-note" style="margin-bottom:8px">Join the villagers on our <span translate="no" class="notranslate">Discord</span>: events, support and news.</p>
+					<p class="center"><a class="btn" href="https://discord.gg/RzYb92Qagm" target="_blank" rel="noopener">Join <span translate="no" class="notranslate">Discord</span></a></p>
+				</div>
+			</section>
+
+		</aside>
+
+	</div><!-- /#content-container -->
+</section>
+
+<img id="giantSpider" class="giant-spider" src="layout/images/giant-spider.gif" alt="" aria-hidden="true">
+
+
+<script>
+var SERVER_SAVE_HOUR_BRT = 8;
+var ALTAR_USE_OUTFIT_SYSTEM = true;
+var ALTAR_ROTATE_DIRECTION = false;
+var ALTAR_MONSTER_LOOKTYPES = [2,3,4,5,6,7,8,9,13,14,15,16,18,19,21,22,23,24,25,26,27,28,29,31,32,33,34,35,37,39,40,41,42,43,44,45,48,49,50,52,53,54,55,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,76,107,310,311,312,354];
+</script>
+<script src="layout/js/aldeia.js?v=26"></script>
+</body>
+</html>

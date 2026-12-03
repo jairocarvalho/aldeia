@@ -1,0 +1,86 @@
+# Aldeia Trade Bazaar Monitor
+
+Monitor local do [Trade Bazaar](https://aldeiaonline.com/tradebazaar.php) com dashboard, várias regras simultâneas, lista ao vivo de matches e alertas desktop (som opcional no Windows).
+
+## Requisitos
+
+- Node.js 20+
+- Windows (notificações + beep testados no Windows; o restante funciona em qualquer OS)
+
+## Instalação
+
+```bash
+npm install
+```
+
+## Desenvolvimento (recomendado)
+
+Sobe API + worker na porta **3847** e o dashboard Vite em **http://localhost:5173** (proxy `/api` → servidor):
+
+```bash
+npm run dev
+```
+
+Abra **http://localhost:5173** no navegador.
+
+## Produção local (um processo)
+
+```bash
+npm run build
+npm run start
+```
+
+Defina `SERVE_WEB=1` (já incluído no script `start` da raiz) para servir o build do dashboard em `http://127.0.0.1:3847`.
+
+## Comandos úteis
+
+| Comando | Descrição |
+|---------|-----------|
+| `npm run once` | Um fetch no site, imprime matches no terminal |
+| `npm run test -w @aldeia-trader/server` | Teste do parser (com fixture opcional) |
+
+## Dashboard
+
+- **Matches ativos**: listagens que batem com alguma regra no último ciclo (atualização via SSE).
+- **Regras**: crie quantas regras quiser (categoria do site, texto no nome, limite total ou unitário).
+- **Configurações**: liga/desliga som Windows e notificação desktop; ajusta intervalo de polling e jitter.
+
+## Categorias (`bazaarType`)
+
+`all`, `runes`, `ammo`, `bags`, `weapons`, `armors`, `shields`, `helmets_legs`, `amulets`, `rings`, `boots`, `gold`, `others` — mesmas abas do site.
+
+## Polling e bloqueio
+
+- Padrão: ~75s + jitter; uma requisição por categoria (`type`) usada nas regras ativas.
+- Paginação para quando ainda há chance de match (early-exit quando os preços da página passam do limite).
+- Backoff automático em HTTP 403/429.
+- **Não** use intervalo &lt; 30s sem necessidade.
+
+## Cloudflare
+
+Se aparecer erro de desafio CF, copie o cookie do navegador (ex.: `cf_clearance=...`) e exporte:
+
+```bash
+set BAZAAR_COOKIE=cf_clearance=SEU_VALOR; outros=...
+npm run dev
+```
+
+Ou crie um arquivo `.env` e carregue com sua ferramenta preferida (o servidor lê `process.env.BAZAAR_COOKIE`).
+
+## Biblioteca de imagens
+
+Sprites vêm de `https://aldeiaonline.com/layout/images/bazaar/items/<id>.png`, indexados no SQLite (`item_images`) ao varrer o bazaar.
+
+- Cada poll atualiza entradas dos listings vistos.
+- Na primeira subida (ou poucas entradas), o servidor dispara um sync em background.
+- Manual: `npm run sync-images` ou **POST** `/api/images/sync` (botão em Configurações na UI).
+
+Na tabela de matches, a coluna **Regra** mostra o ícone do item.
+
+## Dados
+
+SQLite em `data/aldeia-trader.db` (regras, settings, matches, dedup de alertas, biblioteca de imagens).
+
+## Fixture de teste
+
+Opcional: salve HTML da página em `fixtures/tradebazaar-sample.html` para o teste do parser offline.
