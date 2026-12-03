@@ -163,6 +163,16 @@ export function parsePowergamersFromHtml(html: string): PowerGamerRow[] {
   let inTable = false;
 
   $("table tr").each((_, row) => {
+    const headerCells = $(row).find("th");
+    if (headerCells.length > 0) {
+      const joined = headerCells
+        .map((_, el) => cellText($, el))
+        .get()
+        .join("|");
+      if (/gained today/i.test(joined)) inTable = true;
+      return;
+    }
+
     const cells = $(row).find("td");
     if (cells.length === 0) return;
 

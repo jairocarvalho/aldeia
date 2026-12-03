@@ -283,7 +283,7 @@ function EnemyStatusTable({
                   ) : (
                     <span className="pill pill-offline">Offline</span>
                   )}
-                  {m.hunting ? (
+                  {m.online && m.hunting ? (
                     <span
                       className="pill pill-hunting"
                       title={

@@ -47,6 +47,11 @@ const pgHtml = fs.readFileSync(
 );
 const powergamers = parsePowergamersFromHtml(pgHtml);
 assert(powergamers.length === 2, "powergamers count");
+const pgThHeader = parsePowergamersFromHtml(`<table>
+<tr><th>Rank</th><th></th><th>Name</th><th>World</th><th>Vocation</th><th>Level</th><th>Gained Today</th></tr>
+<tr><td>1</td><td></td><td><a href="x">Live Row</a></td><td>Trimera</td><td>Knight</td><td>10</td><td>5,000</td></tr>
+</table>`);
+assert(pgThHeader.length === 1 && pgThHeader[0].name === "Live Row", "th header row");
 const harry = powergamers.find((p) => p.name === "Harryzin");
 assert(harry?.gainedToday === 131_781, "harry gained today");
 assert(harry?.world === "Trimera", "harry world");

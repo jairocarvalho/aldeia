@@ -71,6 +71,20 @@ export function isLevelUpBadgeActive(m: EnemyMember, now = Date.now()): boolean 
   return now - Date.parse(m.leveledUpAt) < LEVEL_UP_BADGE_MS;
 }
 
+/** Caçando: online e gained today subiu desde o último poll. */
+export function shouldShowHuntingBadge(
+  online: boolean,
+  previousGainedToday: number | null | undefined,
+  currentGainedToday: number | null | undefined,
+): boolean {
+  return (
+    online &&
+    currentGainedToday != null &&
+    previousGainedToday != null &&
+    currentGainedToday > previousGainedToday
+  );
+}
+
 export interface EnemyPollAlerts {
   newlyOnline: EnemyMember[];
   leveledUp: EnemyMember[];
@@ -160,7 +174,10 @@ export function applyEnemyPollSnapshot(
 
       const wasOnline = prev?.online ?? false;
       const powerHit = powerByName.get(normalizeCharacterName(m.name));
-      const hunting = powerHit != null;
+      const prevGained = prev?.gainedToday ?? null;
+      const currentGained = powerHit?.gainedToday ?? null;
+      const gainedToday = currentGained ?? prevGained;
+      const hunting = shouldShowHuntingBadge(online, prevGained, currentGained);
       const member: EnemyMember = {
         name: m.name,
         rank: m.rank,
@@ -171,7 +188,7 @@ export function applyEnemyPollSnapshot(
         previousLevel,
         online,
         hunting,
-        gainedToday: hunting ? powerHit.gainedToday : null,
+        gainedToday,
         leveledUpAt,
         profileUrl: profileUrl(m.name),
         updatedAt: new Date().toISOString(),
