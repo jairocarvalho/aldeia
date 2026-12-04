@@ -14,9 +14,12 @@ import {
   syncImageLibrary,
   listEnemies,
   listEnemyPzlocks,
+  listEnemyServerLogs,
   getAltScores,
   getAllAltScores,
   getMonitoredScanSubjects,
+  getScanStats,
+  getScanStatus,
   listScanWatchlist,
   createScanWatchlistEntry,
   updateScanWatchlistEntry,
@@ -95,6 +98,17 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     pzlocks: listEnemyPzlocks(),
   }));
 
+  app.get<{ Querystring: { limit?: string } }>(
+    "/api/enemies/logs",
+    async (req) => {
+      const limit = Math.min(
+        500,
+        Math.max(1, parseInt(req.query.limit ?? "200", 10) || 200),
+      );
+      return { logs: listEnemyServerLogs(limit) };
+    },
+  );
+
   app.get("/api/scan/watchlist", async () => ({
     watchlist: listScanWatchlist(getDb()),
     enemyRosterCount: listEnemies().length,
@@ -149,12 +163,19 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     const world =
       req.query.world?.trim() || enemies[0]?.world || undefined;
     const watchlist = listScanWatchlist(getDb());
+    const persistence = getScanStats();
     return {
       monitoredCount: getMonitoredScanSubjects().length,
       enemyRosterCount: enemies.length,
       watchlistCount: watchlist.length,
       watchlist,
       results: getAllAltScores(world),
+      persistence: {
+        altScoresCount: persistence.altScoresCount,
+        swapEventsCount: persistence.swapEventsCount,
+        watchlistCount: persistence.watchlistCount,
+        worldSnapshots: persistence.worldSnapshots,
+      },
     };
   });
 
@@ -169,11 +190,20 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.get("/api/status", async () => ({
-    status: getPollStatus(),
-    settings: getSettings(),
-    imageLibrary: getImageLibraryStats(),
-  }));
+  app.get("/api/status", async () => {
+    const scan = getScanStats();
+    return {
+      status: getPollStatus(),
+      settings: getSettings(),
+      imageLibrary: getImageLibraryStats(),
+      scanPersistence: {
+        altScoresCount: scan.altScoresCount,
+        swapEventsCount: scan.swapEventsCount,
+        dbPath: scan.dbPath,
+      },
+      scanStatus: getScanStatus(),
+    };
+  });
 
   app.get("/api/images/stats", async () => getImageLibraryStats());
 

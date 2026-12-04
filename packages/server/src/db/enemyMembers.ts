@@ -30,6 +30,14 @@ export function runEnemyMemberMigrations(database: Database.Database): void {
       "ALTER TABLE enemy_members ADD COLUMN level_before_death INTEGER",
     );
   }
+  if (!cols.some((c) => c.name === "in_roster")) {
+    database.exec(
+      "ALTER TABLE enemy_members ADD COLUMN in_roster INTEGER NOT NULL DEFAULT 1",
+    );
+  }
+  if (!cols.some((c) => c.name === "off_roster_at")) {
+    database.exec("ALTER TABLE enemy_members ADD COLUMN off_roster_at TEXT");
+  }
 }
 
 const PROFILE_BASE = "https://aldeiaonline.com/characterprofile.php?name=";
@@ -60,6 +68,8 @@ function rowToEnemy(row: Record<string, unknown>): EnemyMember {
     levelBeforeDeath: (row.level_before_death as number | null) ?? null,
     profileUrl: row.profile_url as string,
     updatedAt: row.updated_at as string,
+    inRoster: row.in_roster === undefined ? true : Boolean(row.in_roster),
+    offRosterAt: (row.off_roster_at as string | null) ?? null,
   };
 }
 
@@ -211,8 +221,8 @@ export function applyEnemyPollSnapshot(
     `INSERT INTO enemy_members (
       name, rank, title, vocation, world, level, previous_level,
       online, hunting, gained_today, hunting_since, leveled_up_at,
-      died_at, level_before_death, profile_url, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      died_at, level_before_death, profile_url, in_roster, off_roster_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, datetime('now'))
     ON CONFLICT(name) DO UPDATE SET
       rank = excluded.rank,
       title = excluded.title,
@@ -228,6 +238,8 @@ export function applyEnemyPollSnapshot(
       died_at = excluded.died_at,
       level_before_death = excluded.level_before_death,
       profile_url = excluded.profile_url,
+      in_roster = 1,
+      off_roster_at = NULL,
       updated_at = datetime('now')`,
   );
 
@@ -310,6 +322,8 @@ export function applyEnemyPollSnapshot(
         levelBeforeDeath,
         profileUrl: profileUrl(m.name),
         updatedAt: new Date().toISOString(),
+        inRoster: true,
+        offRosterAt: null,
       };
 
       upsert.run(
@@ -336,14 +350,25 @@ export function applyEnemyPollSnapshot(
       if (hunting && !wasHunting && online) newlyHunting.push(member);
     }
 
+    const markOffRoster = db.prepare(
+      `UPDATE enemy_members SET in_roster = 0, off_roster_at = datetime('now')
+       WHERE name = ? AND in_roster != 0`,
+    );
+    const deleteMember = db.prepare("DELETE FROM enemy_members WHERE name = ?");
+
     if (rosterNames.size === 0) {
       db.prepare("DELETE FROM enemy_members").run();
     } else {
-      const names = [...rosterNames];
-      const placeholders = names.map(() => "?").join(", ");
-      db.prepare(
-        `DELETE FROM enemy_members WHERE name NOT IN (${placeholders})`,
-      ).run(...names);
+      for (const row of existingRows) {
+        const name = row.name as string;
+        if (rosterNames.has(name)) continue;
+        const wasOff = row.in_roster === 0;
+        if (wasOff) {
+          deleteMember.run(name);
+        } else {
+          markOffRoster.run(name);
+        }
+      }
     }
   });
 

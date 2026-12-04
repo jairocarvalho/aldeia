@@ -79,7 +79,22 @@ Na tabela de matches, a coluna **Regra** mostra o ícone do item.
 
 ## Dados
 
-SQLite em `data/aldeia-trader.db` (regras, settings, matches, dedup de alertas, biblioteca de imagens).
+SQLite em `data/aldeia-trader.db` (regras, settings, matches, enemy list, **scan/alts**, PZ lock, dedup de alertas, biblioteca de imagens).
+
+O arquivo **não** vai para o git (`data/*.db`). Na VPS o banco fica em `data/` no diretório do app — **nunca apague** `aldeia-trader.db` no deploy; só remova `-wal` / `-shm` **depois** de `systemctl stop`.
+
+## Deploy na VPS
+
+Use o script (Linux):
+
+```bash
+chmod +x scripts/deploy-vps.sh
+sudo ./scripts/deploy-vps.sh
+```
+
+Fluxo: para o serviço → backup em `data/backups/` → remove WAL/SHM → `git pull` → `npm run build` → sobe o serviço → health check. Se `alt_scores` estava com dados e zerou após deploy, o script avisa; restaure o backup mais recente.
+
+Metadados do scan: `GET /api/scan` (campo `persistence`) e `GET /api/status` (`scanPersistence`).
 
 ## Fixture de teste
 

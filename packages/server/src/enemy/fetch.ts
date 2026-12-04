@@ -57,6 +57,11 @@ export async function fetchAllPowergamers(): Promise<PowerGamerRow[]> {
   return all;
 }
 
+export async function fetchWhoIsOnlinePlayers(): Promise<OnlinePlayerRow[]> {
+  const whoHtml = await fetchAldeiaPage(WHO_IS_ONLINE_URL);
+  return parseWhoIsOnlineFromHtml(whoHtml);
+}
+
 export async function fetchEnemySnapshot(
   guildName: string,
 ): Promise<EnemyFetchResult> {

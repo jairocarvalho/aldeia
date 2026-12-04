@@ -5,6 +5,14 @@ import {
   SCAN_LOGIN_WEIGHT_BOOST,
 } from "../scan/scoring.js";
 
+export interface ScanPollStatus {
+  lastScanAt: string | null;
+  nextScanAt: string | null;
+  lastError: string | null;
+  lastDurationMs: number | null;
+  currentIntervalMs: number;
+}
+
 export function runScanMigrations(database: Database.Database): void {
   database.exec(`
     CREATE TABLE IF NOT EXISTS scan_world_snapshots (
@@ -49,6 +57,15 @@ export function runScanMigrations(database: Database.Database): void {
       fetched_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS scan_poll_status (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      last_scan_at TEXT,
+      next_scan_at TEXT,
+      last_error TEXT,
+      last_duration_ms INTEGER,
+      current_interval_ms INTEGER DEFAULT 37000
+    );
+
     CREATE TABLE IF NOT EXISTS scan_profile_queue (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       event_id INTEGER NOT NULL,
@@ -58,6 +75,60 @@ export function runScanMigrations(database: Database.Database): void {
       UNIQUE(event_id)
     );
   `);
+
+  database
+    .prepare(
+      "INSERT OR IGNORE INTO scan_poll_status (id, current_interval_ms) VALUES (1, 37000)",
+    )
+    .run();
+}
+
+export function getScanPollStatus(db: Database.Database): ScanPollStatus {
+  const row = db
+    .prepare("SELECT * FROM scan_poll_status WHERE id = 1")
+    .get() as Record<string, unknown> | undefined;
+  if (!row) {
+    return {
+      lastScanAt: null,
+      nextScanAt: null,
+      lastError: null,
+      lastDurationMs: null,
+      currentIntervalMs: 37_000,
+    };
+  }
+  return {
+    lastScanAt: (row.last_scan_at as string | null) ?? null,
+    nextScanAt: (row.next_scan_at as string | null) ?? null,
+    lastError: (row.last_error as string | null) ?? null,
+    lastDurationMs: (row.last_duration_ms as number | null) ?? null,
+    currentIntervalMs: (row.current_interval_ms as number) ?? 37_000,
+  };
+}
+
+export function updateScanPollStatus(
+  db: Database.Database,
+  partial: Partial<ScanPollStatus>,
+): void {
+  const cur = getScanPollStatus(db);
+  db.prepare(
+    `UPDATE scan_poll_status SET
+      last_scan_at = ?,
+      next_scan_at = ?,
+      last_error = ?,
+      last_duration_ms = ?,
+      current_interval_ms = ?
+    WHERE id = 1`,
+  ).run(
+    partial.lastScanAt !== undefined ? partial.lastScanAt : cur.lastScanAt,
+    partial.nextScanAt !== undefined ? partial.nextScanAt : cur.nextScanAt,
+    partial.lastError !== undefined ? partial.lastError : cur.lastError,
+    partial.lastDurationMs !== undefined
+      ? partial.lastDurationMs
+      : cur.lastDurationMs,
+    partial.currentIntervalMs !== undefined
+      ? partial.currentIntervalMs
+      : cur.currentIntervalMs,
+  );
 }
 
 export interface WorldSnapshot {
@@ -473,4 +544,41 @@ export function applyProfileEnrichment(
       );
     }
   }
+}
+
+export interface ScanPersistenceStats {
+  altScoresCount: number;
+  swapEventsCount: number;
+  watchlistCount: number;
+  worldSnapshots: { world: string; observedAt: string }[];
+}
+
+export function getScanPersistenceStats(
+  db: Database.Database,
+): ScanPersistenceStats {
+  const altScoresCount = (
+    db.prepare("SELECT COUNT(*) as c FROM alt_scores").get() as { c: number }
+  ).c;
+  const swapEventsCount = (
+    db.prepare("SELECT COUNT(*) as c FROM alt_swap_events").get() as {
+      c: number;
+    }
+  ).c;
+  const watchlistCount = (
+    db.prepare("SELECT COUNT(*) as c FROM scan_watchlist").get() as {
+      c: number;
+    }
+  ).c;
+  const worldSnapshots = (
+    db
+      .prepare("SELECT world, observed_at FROM scan_world_snapshots")
+      .all() as { world: string; observed_at: string }[]
+  ).map((r) => ({ world: r.world, observedAt: r.observed_at }));
+
+  return {
+    altScoresCount,
+    swapEventsCount,
+    watchlistCount,
+    worldSnapshots,
+  };
 }

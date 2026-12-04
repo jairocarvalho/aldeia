@@ -62,6 +62,17 @@ export interface AppSettings {
   onlyEnemyList: boolean;
   scanEnabled: boolean;
   scanMinConfidence: number;
+  logHuntingEnabled: boolean;
+  scanPollIntervalSeconds: number;
+  scanJitterSeconds: number;
+}
+
+export interface ScanPollStatus {
+  lastScanAt: string | null;
+  nextScanAt: string | null;
+  lastError: string | null;
+  lastDurationMs: number | null;
+  currentIntervalMs: number;
 }
 
 /** Preenche campos novos quando o servidor ainda não os envia. */
@@ -75,6 +86,9 @@ export function normalizeAppSettings(partial: Partial<AppSettings>): AppSettings
     onlyEnemyList: partial.onlyEnemyList !== false,
     scanEnabled: partial.scanEnabled !== false,
     scanMinConfidence: partial.scanMinConfidence ?? 0,
+    logHuntingEnabled: partial.logHuntingEnabled === true,
+    scanPollIntervalSeconds: partial.scanPollIntervalSeconds ?? 37,
+    scanJitterSeconds: partial.scanJitterSeconds ?? 8,
   };
 }
 
@@ -116,6 +130,19 @@ export interface EnemyMember {
   levelBeforeDeath: number | null;
   profileUrl: string;
   updatedAt: string;
+  inRoster?: boolean;
+  offRosterAt?: string | null;
+}
+
+export interface ServerEnemyAlertLog {
+  id: number;
+  at: string;
+  characterName: string;
+  action: "entrou" | "upou" | "morreu" | "matou" | "cacando";
+  detail: string | null;
+  profileUrl: string | null;
+  victimName: string | null;
+  victimProfileUrl: string | null;
 }
 
 export const LEVEL_UP_BADGE_MS = 12 * 60 * 60 * 1000;
@@ -181,6 +208,10 @@ export const api = {
   getEnemies: () => request<{ enemies: EnemyMember[] }>("/api/enemies"),
   getEnemyPzlocks: () =>
     request<{ pzlocks: EnemyPzlockEntry[] }>("/api/enemies/pzlock"),
+  getEnemyServerLogs: (limit = 200) =>
+    request<{ logs: ServerEnemyAlertLog[] }>(
+      `/api/enemies/logs?limit=${limit}`,
+    ),
   getScanAll: (world?: string) => {
     const q = world ? `?world=${encodeURIComponent(world)}` : "";
     return request<{
@@ -189,6 +220,12 @@ export const api = {
       watchlistCount: number;
       watchlist: ScanWatchlistEntry[];
       results: AltScanCandidate[];
+      persistence?: {
+        altScoresCount: number;
+        swapEventsCount: number;
+        watchlistCount: number;
+        worldSnapshots: { world: string; observedAt: string }[];
+      };
     }>(`/api/scan${q}`);
   },
   createScanWatchlist: (body: { name: string; note?: string | null }) =>
@@ -215,7 +252,11 @@ export const api = {
       { method: "DELETE" },
     ),
   getStatus: () =>
-    request<{ status: PollStatus; settings: AppSettings }>("/api/status"),
+    request<{
+      status: PollStatus;
+      settings: AppSettings;
+      scanStatus: ScanPollStatus;
+    }>("/api/status"),
   getImageLibraryStats: () =>
     request<{ count: number; lastUpdated: string | null }>("/api/images/stats"),
   syncImageLibrary: () =>

@@ -6,7 +6,6 @@ import {
   listEnemies,
   syncEnemiesFromPoll,
 } from "../db/index.js";
-import { processScanPoll } from "../scan/processScanPoll.js";
 import {
   notifyEnemyDeath,
   notifyEnemyHunting,
@@ -19,6 +18,10 @@ import {
   processEnemyPzlockFromDeaths,
 } from "../db/enemyPzlock.js";
 import { emitEnemyPzlock, emitEnemyStatus } from "../events.js";
+import {
+  persistEnemyPollAlerts,
+  persistPzlockKills,
+} from "../alerts/enemyLogPersist.js";
 
 export async function runEnemyPollCycle(): Promise<void> {
   const settings = getSettings();
@@ -37,17 +40,6 @@ export async function runEnemyPollCycle(): Promise<void> {
     powergamers,
     world,
   );
-
-  if (settings.scanEnabled) {
-    processScanPoll(getDb(), {
-      world,
-      observedAt: new Date().toISOString(),
-      roster: members,
-      onlinePlayers,
-      pollIntervalMs: settings.pollIntervalSeconds * 1000,
-      enqueueProfiles: true,
-    });
-  }
 
   const pzlockAlerts = processEnemyPzlockFromDeaths(
     getDb(),
@@ -77,6 +69,10 @@ export async function runEnemyPollCycle(): Promise<void> {
   for (const k of pzlockAlerts.newKills) {
     notifyEnemyPzlockKill(k, settings);
   }
+
+  const db = getDb();
+  persistEnemyPollAlerts(db, alerts);
+  persistPzlockKills(db, pzlockAlerts.newKills);
 }
 
 export function isEnemyFetchError(err: unknown): err is AldeiaFetchError {

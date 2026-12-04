@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import type { MatchResult } from "./rules/types.js";
 import type { PollStatus } from "./db/index.js";
-import type { AppSettings } from "./db/index.js";
+import type { AppSettings, ScanPollStatus } from "./db/index.js";
 import type { EnemyMember } from "./enemy/types.js";
 import type { EnemyPzlockEntry } from "./db/enemyPzlock.js";
 
@@ -11,6 +11,7 @@ export type SsePayload =
   | { type: "settings"; settings: AppSettings }
   | { type: "enemyStatus"; enemies: EnemyMember[] }
   | { type: "enemyPzlock"; pzlocks: EnemyPzlockEntry[] }
+  | { type: "scanStatus"; scanStatus: ScanPollStatus }
   | { type: "heartbeat"; at: string };
 
 export const bus = new EventEmitter();
@@ -32,6 +33,13 @@ export function emitEnemyStatus(enemies: EnemyMember[]): void {
   bus.emit("broadcast", {
     type: "enemyStatus",
     enemies,
+  } satisfies SsePayload);
+}
+
+export function emitScanStatus(scanStatus: ScanPollStatus): void {
+  bus.emit("broadcast", {
+    type: "scanStatus",
+    scanStatus,
   } satisfies SsePayload);
 }
 

@@ -9,7 +9,7 @@
     "start": "node dist/index.js",
     "once": "tsx src/once.ts",
     "sync-images": "tsx src/sync-images.ts",
-    "test": "tsx src/bazaar/parse.test.ts && tsx src/enemy/parse.test.ts && tsx src/db/enemyMembers.test.ts && tsx src/scan/scoring.test.ts && tsx src/scan/onlineDiff.test.ts && tsx src/scan/parseCharacterProfile.test.ts"
+    "test": "tsx src/bazaar/parse.test.ts && tsx src/enemy/parse.test.ts && tsx src/db/enemyMembers.test.ts && tsx src/scan/scoring.test.ts && tsx src/scan/onlineDiff.test.ts && tsx src/scan/parseCharacterProfile.test.ts && tsx src/scan/processScanPoll.test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.1",

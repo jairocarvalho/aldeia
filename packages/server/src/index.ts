@@ -10,6 +10,7 @@ import {
 } from "./db/index.js";
 import { registerApiRoutes } from "./api/routes.js";
 import { startPoller } from "./worker/poller.js";
+import { startScanPoller } from "./worker/scanPoller.js";
 import { startScanProfileQueue } from "./scan/profileQueue.js";
 
 const PORT = parseInt(process.env.PORT ?? "3847", 10);
@@ -46,6 +47,7 @@ async function main(): Promise<void> {
 
   await app.listen({ port: PORT, host: HOST });
   startPoller();
+  startScanPoller();
   startScanProfileQueue();
   console.log(`API em http://${HOST}:${PORT}`);
 

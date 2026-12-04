@@ -1,22 +1,57 @@
 import type { AppSettings, EnemyMember, EnemyPzlockEntry } from "./api.js";
 import { makeLogEntry, type EnemyLogEntry } from "./enemyLogs.js";
 
-function playBrowserBeep(): void {
+export type AlertSoundKind =
+  | "online"
+  | "upou"
+  | "morreu"
+  | "matou"
+  | "cacando"
+  | "default";
+
+function playAlertSound(kind: AlertSoundKind): void {
   try {
     const ctx = new AudioContext();
-    const tone = (freq: number, start: number, duration: number) => {
+    const tone = (freq: number, start: number, duration: number, gain = 0.11) => {
       const o = ctx.createOscillator();
       const g = ctx.createGain();
       o.type = "sine";
       o.frequency.value = freq;
-      g.gain.value = 0.12;
+      g.gain.value = gain;
       o.connect(g);
       g.connect(ctx.destination);
       o.start(ctx.currentTime + start);
       o.stop(ctx.currentTime + start + duration);
     };
-    tone(880, 0, 0.18);
-    tone(1100, 0.22, 0.22);
+
+    switch (kind) {
+      case "online":
+        tone(660, 0, 0.14);
+        tone(880, 0.16, 0.18);
+        break;
+      case "upou":
+        tone(520, 0, 0.12);
+        tone(780, 0.14, 0.14);
+        tone(1040, 0.3, 0.2);
+        break;
+      case "morreu":
+        tone(440, 0, 0.22);
+        tone(320, 0.24, 0.28);
+        break;
+      case "matou":
+        tone(300, 0, 0.08);
+        tone(900, 0.1, 0.12);
+        tone(1200, 0.22, 0.15);
+        break;
+      case "cacando":
+        tone(740, 0, 0.1);
+        tone(740, 0.14, 0.1);
+        tone(980, 0.28, 0.14);
+        break;
+      default:
+        tone(880, 0, 0.18);
+        tone(1100, 0.22, 0.22);
+    }
     void ctx.close();
   } catch {
     /* autoplay ou contexto indisponível */
@@ -53,6 +88,7 @@ function shouldPlayAlerts(settings: AppSettings | null): settings is AppSettings
 
 function alertEnemy(
   settings: AppSettings,
+  sound: AlertSoundKind,
   title: string,
   message: string,
   profileUrl?: string,
@@ -61,13 +97,14 @@ function alertEnemy(
     showDesktopNotification(title, message, profileUrl);
   }
   if (settings.soundEnabled) {
-    playBrowserBeep();
+    playAlertSound(sound);
   }
 }
 
 function collectEnemyListLogEntries(
   previous: Map<string, EnemyMember>,
   current: EnemyMember[],
+  logHuntingEnabled: boolean,
 ): EnemyLogEntry[] {
   const logs: EnemyLogEntry[] = [];
 
@@ -76,21 +113,30 @@ function collectEnemyListLogEntries(
     if (!p) continue;
 
     if (!p.online && m.online) {
-      logs.push(makeLogEntry(m.name, "entrou"));
+      logs.push(makeLogEntry(m.name, "entrou", { profileUrl: m.profileUrl }));
     }
 
     if (m.level > p.level) {
-      logs.push(makeLogEntry(m.name, "upou"));
+      logs.push(makeLogEntry(m.name, "upou", { profileUrl: m.profileUrl }));
     }
 
     if (m.level < p.level) {
-      logs.push(makeLogEntry(m.name, "morreu"));
+      logs.push(makeLogEntry(m.name, "morreu", { profileUrl: m.profileUrl }));
     } else if (
       m.diedAt &&
       m.diedAt !== p.diedAt &&
       m.level === p.level
     ) {
-      logs.push(makeLogEntry(m.name, "morreu"));
+      logs.push(makeLogEntry(m.name, "morreu", { profileUrl: m.profileUrl }));
+    }
+
+    if (
+      logHuntingEnabled &&
+      m.online &&
+      m.hunting &&
+      !p.hunting
+    ) {
+      logs.push(makeLogEntry(m.name, "cacando", { profileUrl: m.profileUrl }));
     }
   }
 
@@ -104,7 +150,13 @@ function collectPzlockLogEntries(
   const logs: EnemyLogEntry[] = [];
   for (const k of current) {
     if (previousIds.has(k.id)) continue;
-    logs.push(makeLogEntry(k.killerName, "matou"));
+    logs.push(
+      makeLogEntry(k.killerName, "matou", {
+        profileUrl: k.killerProfileUrl,
+        victimName: k.victimName,
+        victimProfileUrl: k.victimProfileUrl,
+      }),
+    );
   }
   return logs;
 }
@@ -121,6 +173,7 @@ function fireEnemyListAlerts(
     if (!p.online && m.online) {
       alertEnemy(
         settings,
+        "online",
         `Inimigo online: ${m.name}`,
         `Lv ${m.level} · ${m.vocation}`,
         m.profileUrl,
@@ -131,6 +184,7 @@ function fireEnemyListAlerts(
       const from = p.level;
       alertEnemy(
         settings,
+        "upou",
         `${m.name} upou level`,
         `${from} → ${m.level}`,
         m.profileUrl,
@@ -143,7 +197,7 @@ function fireEnemyListAlerts(
         before === m.level
           ? `Level ${m.level}`
           : `${before} → ${m.level}`;
-      alertEnemy(settings, `${m.name} morreu`, body, m.profileUrl);
+      alertEnemy(settings, "morreu", `${m.name} morreu`, body, m.profileUrl);
     } else if (
       m.diedAt &&
       m.diedAt !== p.diedAt &&
@@ -151,6 +205,7 @@ function fireEnemyListAlerts(
     ) {
       alertEnemy(
         settings,
+        "morreu",
         `${m.name} morreu`,
         `Level ${m.level}`,
         m.profileUrl,
@@ -164,6 +219,7 @@ function fireEnemyListAlerts(
           : "";
       alertEnemy(
         settings,
+        "cacando",
         `Caçando: ${m.name}`,
         `Lv ${m.level} · ${m.vocation}${gained}`,
         m.profileUrl,
@@ -184,7 +240,8 @@ export function processEnemyListAlerts(
     return { nextMap, logs: [] };
   }
 
-  const logs = collectEnemyListLogEntries(previous, current);
+  const logHunting = settings?.logHuntingEnabled ?? false;
+  const logs = collectEnemyListLogEntries(previous, current, logHunting);
   if (shouldPlayAlerts(settings)) {
     fireEnemyListAlerts(previous, current, settings);
   }
@@ -192,7 +249,7 @@ export function processEnemyListAlerts(
   return { nextMap, logs };
 }
 
-/** Kill / PZ lock — logs + alertas. Ignora o primeiro snapshot. */
+/** Kill / Pz lock — logs + alertas. Ignora o primeiro snapshot. */
 export function processEnemyPzlockAlerts(
   previousIds: Set<number> | null,
   current: EnemyPzlockEntry[],
@@ -212,6 +269,7 @@ export function processEnemyPzlockAlerts(
         k.victimLevel != null ? ` (lv ${k.victimLevel})` : "";
       alertEnemy(
         settings!,
+        "matou",
         `Pz Lock: ${k.killerName}`,
         `Matou ${k.victimName}${lvl} · ${k.world}`,
         k.killerProfileUrl,

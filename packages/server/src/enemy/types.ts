@@ -49,4 +49,6 @@ export interface EnemyMember {
   levelBeforeDeath: number | null;
   profileUrl: string;
   updatedAt: string;
+  inRoster: boolean;
+  offRosterAt: string | null;
 }

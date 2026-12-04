@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   normalizeAppSettings,
@@ -24,7 +24,10 @@ import {
 import {
   loadStoredEnemyLogs,
   mergeEnemyLogs,
+  mergeLogLists,
   saveStoredEnemyLogs,
+  serverAlertLogToEntry,
+  enemyProfileUrl,
   type EnemyLogEntry,
 } from "./enemyLogs";
 
@@ -84,6 +87,22 @@ function usePollProgressPercent(status: PollStatus): number {
   return Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100));
 }
 
+const VOCATION_SPRITE_URLS = {
+  druid: "https://wiki.aldeiaonline.com/_wiki/sprites/2273.png?v=73",
+  sorcerer: "https://wiki.aldeiaonline.com/_wiki/sprites/2268.png?v=73",
+  paladin: "https://wiki.aldeiaonline.com/_wiki/sprites/2455.png?v=73",
+  knight: "https://wiki.aldeiaonline.com/_wiki/sprites/2432.png?v=73",
+} as const;
+
+function vocationSpriteUrl(vocation: string): string | null {
+  const v = vocation.toLowerCase();
+  if (v.includes("druid")) return VOCATION_SPRITE_URLS.druid;
+  if (v.includes("sorcerer")) return VOCATION_SPRITE_URLS.sorcerer;
+  if (v.includes("paladin")) return VOCATION_SPRITE_URLS.paladin;
+  if (v.includes("knight")) return VOCATION_SPRITE_URLS.knight;
+  return null;
+}
+
 function countOnlineVocations(enemies: EnemyMember[]) {
   let knights = 0;
   let paladins = 0;
@@ -118,6 +137,63 @@ function OnlineVocationStats({ enemies }: { enemies: EnemyMember[] }) {
   );
 }
 
+function LogIconArrowUp() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M8 12V4M8 4l-3 3M8 4l3 3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function LogIconArrowDown() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M8 4v8M8 12l-3-3M8 12l3-3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function EnemyLogRow({ entry }: { entry: EnemyLogEntry }) {
+  const when = new Date(entry.at).toLocaleString("pt-BR");
+  const href = entry.profileUrl ?? enemyProfileUrl(entry.character);
+  const actionMod =
+    entry.action === "upou"
+      ? "enemy-log-action--up"
+      : entry.action === "morreu"
+        ? "enemy-log-action--down"
+        : "";
+
+  const victimHref =
+    entry.victimName != null
+      ? (entry.victimProfileUrl ?? enemyProfileUrl(entry.victimName))
+      : null;
+
+  return (
+    <li className="enemy-log-row">
+      <span className="enemy-log-when">{when}</span>
+      <span className="enemy-log-sep"> — </span>
+      <a href={href} target="_blank" rel="noreferrer" className="enemy-log-name">
+        {entry.character}
+      </a>{" "}
+      <span className={`enemy-log-action ${actionMod}`.trim()}>
+        {entry.action === "upou" ? <LogIconArrowUp /> : null}
+        {entry.action === "morreu" ? <LogIconArrowDown /> : null}
+        {entry.action === "matou" && entry.victimName && victimHref ? (
+          <span>
+            (matou{" "}
+            <a href={victimHref} target="_blank" rel="noreferrer">
+              {entry.victimName}
+            </a>
+            )
+          </span>
+        ) : (
+          <span>({entry.action})</span>
+        )}
+      </span>
+    </li>
+  );
+}
+
 function EnemyLogsPanel({
   logs,
   onClear,
@@ -125,29 +201,48 @@ function EnemyLogsPanel({
   logs: EnemyLogEntry[];
   onClear: () => void;
 }) {
+  const [serverLogs, setServerLogs] = useState<EnemyLogEntry[]>([]);
+
+  useEffect(() => {
+    void api
+      .getEnemyServerLogs(200)
+      .then((r) =>
+        setServerLogs(r.logs.map((row) => serverAlertLogToEntry(row))),
+      )
+      .catch(() => setServerLogs([]));
+  }, [logs.length]);
+
+  const displayLogs = useMemo(
+    () => mergeLogLists(logs, serverLogs),
+    [logs, serverLogs],
+  );
+
   return (
-    <>
+    <div className="enemy-logs-panel">
       <div className="panel-heading-row">
         <p className="muted small enemy-logs__hint">
-          Alertas detectados nesta aba (entrou, upou, morreu, matou). Mais
+          Alertas detectados nesta aba (entrou, upou, morreu, matou, caçando). Mais
           recentes no topo.
         </p>
-        {logs.length > 0 ? (
+        {displayLogs.length > 0 ? (
           <button type="button" className="btn-ghost small" onClick={onClear}>
-            Limpar
+            Limpar sessão
           </button>
         ) : null}
       </div>
-      {logs.length === 0 ? (
+      <p className="muted small">
+        Mescla logs desta aba (sessão) com histórico do servidor (últimos polls).
+      </p>
+      {displayLogs.length === 0 ? (
         <p className="muted">Nenhum alerta registrado ainda.</p>
       ) : (
         <ul className="enemy-logs">
-          {logs.map((entry) => (
-            <li key={entry.id}>{entry.line}</li>
+          {displayLogs.map((entry) => (
+            <EnemyLogRow key={entry.id} entry={entry} />
           ))}
         </ul>
       )}
-    </>
+    </div>
   );
 }
 
@@ -158,6 +253,9 @@ function StatusPanelHeading({
   guildName: string;
   enemies: EnemyMember[];
 }) {
+  const online = enemies.filter((e) => e.online && e.inRoster !== false).length;
+  const rosterSize = enemies.filter((e) => e.inRoster !== false).length;
+
   return (
     <div className="panel-heading-row">
       <h2>
@@ -169,7 +267,13 @@ function StatusPanelHeading({
           </span>
         ) : null}
       </h2>
-      <OnlineVocationStats enemies={enemies} />
+      <div className="status-heading-right">
+        <span className="status-online-ratio" title="Inimigos online no roster">
+          <strong>{online}</strong>
+          <span className="muted">/{rosterSize || enemies.length} online</span>
+        </span>
+        <OnlineVocationStats enemies={enemies} />
+      </div>
     </div>
   );
 }
@@ -446,13 +550,35 @@ function EnemyPzlockTable({ pzlocks }: { pzlocks: EnemyPzlockEntry[] }) {
   );
 }
 
+function activePzlockKillers(pzlocks: EnemyPzlockEntry[], now = Date.now()): Set<string> {
+  const set = new Set<string>();
+  for (const p of pzlocks) {
+    if (Date.parse(p.pzlockUntil) > now) {
+      set.add(p.killerName.toLowerCase());
+    }
+  }
+  return set;
+}
+
 function EnemyStatusTable({
   enemies,
   guildName,
+  pzlocks,
 }: {
   enemies: EnemyMember[];
   guildName: string;
+  pzlocks: EnemyPzlockEntry[];
 }) {
+  const pzKillers = activePzlockKillers(pzlocks);
+
+  const displayed = useMemo(() => {
+    return [...enemies].sort((a, b) => {
+      if (a.online !== b.online) return a.online ? -1 : 1;
+      if (a.inRoster !== b.inRoster) return a.inRoster === false ? 1 : -1;
+      return b.level - a.level;
+    });
+  }, [enemies]);
+
   if (enemies.length === 0) {
     return (
       <p className="muted">
@@ -465,7 +591,7 @@ function EnemyStatusTable({
     <table>
       <thead>
         <tr>
-          <th>Rank</th>
+          <th className="th-voc" aria-label="Vocação" />
           <th>Nome</th>
           <th>Vocação</th>
           <th>Level</th>
@@ -474,21 +600,42 @@ function EnemyStatusTable({
         </tr>
       </thead>
       <tbody>
-        {enemies.map((m) => {
+        {displayed.map((m) => {
           const up = isLevelUpBadgeActive(m);
           const died = isDeathBadgeActive(m);
+          const pzActive = pzKillers.has(m.name.toLowerCase());
+          const offRoster = m.inRoster === false;
+          const vocSprite = vocationSpriteUrl(m.vocation);
           return (
             <tr
               key={m.name}
               className={m.online ? "row-enemy-online" : undefined}
             >
-              <td className="muted small">{m.rank}</td>
+              <td className="td-voc">
+                {vocSprite ? (
+                  <img
+                    src={vocSprite}
+                    alt={m.vocation}
+                    title={m.vocation}
+                    className="vocation-cell-icon"
+                    width={24}
+                    height={24}
+                  />
+                ) : (
+                  <span
+                    className="muted small"
+                    title={m.vocation}
+                  >
+                    —
+                  </span>
+                )}
+              </td>
               <td>
                 <a href={m.profileUrl} target="_blank" rel="noreferrer">
                   {m.name}
                 </a>
-                {m.title ? (
-                  <div className="muted small">{m.title}</div>
+                {offRoster ? (
+                  <span className="pill pill-off-roster">Fora da guild</span>
                 ) : null}
               </td>
               <td className="small">{m.vocation}</td>
@@ -521,6 +668,8 @@ function EnemyStatusTable({
                   </span>
                 ) : died ? (
                   <span className="pill pill-death">{formatDeathBadgeText(m)}</span>
+                ) : pzActive ? (
+                  <span className="pill pill-pzlock">Pz lock</span>
                 ) : (
                   <span className="muted">—</span>
                 )}
@@ -595,6 +744,67 @@ function formatDeltaMs(ms: number | null): string {
   if (ms == null) return "—";
   if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
   return `${Math.round(ms / 60_000)}min`;
+}
+
+type AltScanCandidate = import("./api.js").AltScanCandidate;
+
+function isScanCandidateStrong(c: AltScanCandidate): boolean {
+  return (
+    c.incidentCount >= 2 ||
+    (c.loginMatchCount >= 1 &&
+      c.bestLoginDeltaMs != null &&
+      c.bestLoginDeltaMs < 120_000)
+  );
+}
+
+function ScanAltCandidatesTable({
+  candidates,
+}: {
+  candidates: AltScanCandidate[];
+}) {
+  return (
+    <table className="table table-compact scan-accordion-table">
+      <thead>
+        <tr>
+          <th>Possível alt</th>
+          <th
+            title="Score heurístico (peso acumulado), não probabilidade estatística."
+          >
+            Confiança ⓘ
+          </th>
+          <th>Incidências</th>
+          <th>Last login × saída</th>
+          <th>Último</th>
+        </tr>
+      </thead>
+      <tbody>
+        {candidates.map((c) => (
+          <tr
+            key={c.candidateName}
+            className={isScanCandidateStrong(c) ? "row-scan-strong" : undefined}
+          >
+            <td>
+              <a href={c.profileUrl} target="_blank" rel="noreferrer">
+                {c.candidateName}
+              </a>
+            </td>
+            <td>{c.confidencePct}%</td>
+            <td>{c.incidentCount}</td>
+            <td>
+              {c.loginMatchCount > 0
+                ? `Sim (${formatDeltaMs(c.bestLoginDeltaMs)})`
+                : c.bestLoginDeltaMs != null
+                  ? formatDeltaMs(c.bestLoginDeltaMs)
+                  : "Desconhecido"}
+            </td>
+            <td className="small muted">
+              {c.lastEventAt ? formatWhen(c.lastEventAt) : "—"}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 }
 
 function ScanWatchlistEditor({
@@ -759,12 +969,14 @@ function ScanWatchlistEditor({
 function ScanAltPanel({
   enemies,
   scanEnabled,
-  lastPollAt,
+  scanPollIntervalSeconds,
+  lastScanAt,
   setError,
 }: {
   enemies: EnemyMember[];
   scanEnabled: boolean;
-  lastPollAt: string | null;
+  scanPollIntervalSeconds: number;
+  lastScanAt: string | null;
   setError: (m: string | null) => void;
 }) {
   const [rows, setRows] = useState<import("./api.js").AltScanCandidate[]>([]);
@@ -773,7 +985,46 @@ function ScanAltPanel({
   const [watchlist, setWatchlist] = useState<
     import("./api.js").ScanWatchlistEntry[]
   >([]);
+  const [persistence, setPersistence] = useState<{
+    altScoresCount: number;
+    swapEventsCount: number;
+  } | null>(null);
+  const [watchlistOpen, setWatchlistOpen] = useState(false);
+  const [monitoradoFilter, setMonitoradoFilter] = useState("");
+  const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(
+    () => new Set(),
+  );
   const world = enemies[0]?.world;
+
+  const filteredRows = useMemo(() => {
+    const q = monitoradoFilter.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((c) => c.subjectName.toLowerCase().includes(q));
+  }, [rows, monitoradoFilter]);
+
+  const groupedByMonitorado = useMemo(() => {
+    const map = new Map<string, AltScanCandidate[]>();
+    for (const c of filteredRows) {
+      const list = map.get(c.subjectName) ?? [];
+      list.push(c);
+      map.set(c.subjectName, list);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => b.confidencePct - a.confidencePct);
+    }
+    return [...map.entries()].sort(
+      (a, b) => (b[1][0]?.confidencePct ?? 0) - (a[1][0]?.confidencePct ?? 0),
+    );
+  }, [filteredRows]);
+
+  function toggleMonitorado(subject: string) {
+    setExpandedSubjects((prev) => {
+      const next = new Set(prev);
+      if (next.has(subject)) next.delete(subject);
+      else next.add(subject);
+      return next;
+    });
+  }
 
   const load = useCallback(() => {
     if (!scanEnabled) return;
@@ -784,6 +1035,12 @@ function ScanAltPanel({
         setMonitoredCount(r.monitoredCount);
         setEnemyRosterCount(r.enemyRosterCount);
         setWatchlist(r.watchlist);
+        if (r.persistence) {
+          setPersistence({
+            altScoresCount: r.persistence.altScoresCount,
+            swapEventsCount: r.persistence.swapEventsCount,
+          });
+        }
       })
       .catch(() => {
         setRows([]);
@@ -795,29 +1052,75 @@ function ScanAltPanel({
 
   useEffect(() => {
     load();
-  }, [load, lastPollAt]);
+  }, [load, lastScanAt]);
+
+  const scanHeading = (
+    <div className="panel-heading-row">
+      <h2>Scan</h2>
+      {scanEnabled ? (
+        <button
+          type="button"
+          className="btn-ghost small"
+          aria-expanded={watchlistOpen}
+          onClick={() => setWatchlistOpen((open) => !open)}
+        >
+          {watchlistOpen
+            ? "Ocultar lista extra"
+            : watchlist.length > 0
+              ? `Inserir na lista (${watchlist.length})`
+              : "Inserir na lista"}
+        </button>
+      ) : null}
+    </div>
+  );
 
   if (!scanEnabled) {
     return (
-      <p className="muted small">
-        Scan desativado — ative em Settings → “Ativar detecção por swap
-        whoisonline”.
-      </p>
+      <>
+        {scanHeading}
+        <p className="muted small">
+          Scan desativado — ative em Settings → “Ativar detecção por swap
+          whoisonline”.
+        </p>
+      </>
     );
   }
 
   return (
     <>
-      <ScanWatchlistEditor
-        watchlist={watchlist}
-        onChange={load}
-        setError={setError}
-      />
-      <h3 className="scan-results-title">Correlações detectadas</h3>
+      {scanHeading}
+      {watchlistOpen ? (
+        <ScanWatchlistEditor
+          watchlist={watchlist}
+          onChange={load}
+          setError={setError}
+        />
+      ) : null}
+      <div className="scan-results-head">
+        <h3 className="scan-results-title">Correlações detectadas</h3>
+        <button type="button" className="btn-ghost small" onClick={() => load()}>
+          Atualizar agora
+        </button>
+      </div>
       <p className="muted small">
         Monitorando <strong>{monitoredCount}</strong> personagens (
         {enemyRosterCount} da enemy list + {watchlist.length} extras) a cada
-        poll (~75s).
+        ~{scanPollIntervalSeconds}s (poll do scan, independente da enemy list).
+        {lastScanAt ? (
+          <>
+            {" "}
+            · Último scan {formatWhen(lastScanAt)}
+          </>
+        ) : (
+          " · Aguardando primeiro scan (precisa de roster no SQLite)."
+        )}
+        {persistence ? (
+          <>
+            {" "}
+            · Dados no servidor: <strong>{persistence.altScoresCount}</strong>{" "}
+            correlações, {persistence.swapEventsCount} eventos
+          </>
+        ) : null}
       </p>
       {rows.length === 0 ? (
         <p className="muted">
@@ -825,42 +1128,76 @@ function ScanAltPanel({
           entre polls.
         </p>
       ) : (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Monitorado</th>
-              <th>Possível alt</th>
-              <th>Confiança</th>
-              <th>Eventos</th>
-              <th>Last login × saída</th>
-              <th>Último</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((c) => (
-              <tr key={`${c.subjectName}-${c.candidateName}`}>
-                <td>{c.subjectName}</td>
-                <td>
-                  <a href={c.profileUrl} target="_blank" rel="noreferrer">
-                    {c.candidateName}
-                  </a>
-                </td>
-                <td>{c.confidencePct}%</td>
-                <td>{c.incidentCount}</td>
-                <td>
-                  {c.loginMatchCount > 0
-                    ? `Sim (${formatDeltaMs(c.bestLoginDeltaMs)})`
-                    : c.bestLoginDeltaMs != null
-                      ? formatDeltaMs(c.bestLoginDeltaMs)
-                      : "Desconhecido"}
-                </td>
-                <td className="small muted">
-                  {c.lastEventAt ? formatWhen(c.lastEventAt) : "—"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <>
+          <label className="scan-monitorado-filter">
+            <span className="muted small">Monitorado</span>
+            <input
+              type="text"
+              className="settings-input"
+              placeholder="Filtrar por nome…"
+              value={monitoradoFilter}
+              onChange={(e) => setMonitoradoFilter(e.target.value)}
+            />
+          </label>
+          {groupedByMonitorado.length === 0 ? (
+            <p className="muted small">
+              Nenhuma linha para “{monitoradoFilter.trim()}”.
+            </p>
+          ) : (
+            <ul className="scan-accordion">
+              {groupedByMonitorado.map(([subject, candidates]) => {
+                const top = candidates[0];
+                if (!top) return null;
+                const open = expandedSubjects.has(subject);
+                const topStrong = isScanCandidateStrong(top);
+                return (
+                  <li
+                    key={subject}
+                    className={
+                      topStrong
+                        ? "scan-accordion__item scan-accordion__item--strong"
+                        : "scan-accordion__item"
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="scan-accordion__trigger"
+                      aria-expanded={open}
+                      onClick={() => toggleMonitorado(subject)}
+                    >
+                      <span className="scan-accordion__subject">{subject}</span>
+                      <span className="scan-accordion__preview">
+                        <span className="scan-accordion__alt-name">
+                          {top.candidateName}
+                        </span>
+                        <span className="scan-accordion__pct">
+                          {top.confidencePct}%
+                        </span>
+                        {candidates.length > 1 ? (
+                          <span className="muted small scan-accordion__more">
+                            +{candidates.length - 1} alt
+                            {candidates.length - 1 === 1 ? "" : "s"}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span
+                        className="scan-accordion__chevron muted small"
+                        aria-hidden
+                      >
+                        {open ? "▾" : "▸"}
+                      </span>
+                    </button>
+                    {open ? (
+                      <div className="scan-accordion__panel">
+                        <ScanAltCandidatesTable candidates={candidates} />
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
       )}
     </>
   );
@@ -960,6 +1297,7 @@ function AppSettingsPanel({
   setSettings,
   setTab,
   status,
+  scanStatus,
   imageLib,
   syncingImages,
   setSyncingImages,
@@ -970,6 +1308,7 @@ function AppSettingsPanel({
   setSettings: (s: AppSettings) => void;
   setTab: (t: TabId) => void;
   status: PollStatus | null;
+  scanStatus: import("./api.js").ScanPollStatus | null;
   imageLib: { count: number; lastUpdated: string | null } | null;
   syncingImages: boolean;
   setSyncingImages: (v: boolean) => void;
@@ -989,6 +1328,12 @@ function AppSettingsPanel({
   const [pollDraft, setPollDraft] = useState(settings.pollIntervalSeconds);
   const [jitterDraft, setJitterDraft] = useState(settings.jitterSeconds);
   const [scanMinDraft, setScanMinDraft] = useState(settings.scanMinConfidence);
+  const [scanPollDraft, setScanPollDraft] = useState(
+    settings.scanPollIntervalSeconds,
+  );
+  const [scanJitterDraft, setScanJitterDraft] = useState(
+    settings.scanJitterSeconds,
+  );
 
   useEffect(() => setGuildDraft(settings.enemyGuildName), [settings.enemyGuildName]);
   useEffect(
@@ -1000,6 +1345,23 @@ function AppSettingsPanel({
     () => setScanMinDraft(settings.scanMinConfidence),
     [settings.scanMinConfidence],
   );
+  useEffect(
+    () => setScanPollDraft(settings.scanPollIntervalSeconds),
+    [settings.scanPollIntervalSeconds],
+  );
+  useEffect(
+    () => setScanJitterDraft(settings.scanJitterSeconds),
+    [settings.scanJitterSeconds],
+  );
+
+  const scanSummary =
+    scanStatus?.lastScanAt != null
+      ? `Último scan ${formatWhen(scanStatus.lastScanAt)}`
+      : "Scan: aguardando primeiro ciclo (roster vem do poll da guild)";
+  const nextScan =
+    scanStatus?.nextScanAt != null
+      ? ` · próximo ~${formatWhen(scanStatus.nextScanAt)}`
+      : "";
 
   const pollSummary =
     status?.lastPollAt != null
@@ -1072,7 +1434,7 @@ function AppSettingsPanel({
 
       <SettingsSection
         title="Alertas — enemy list"
-        description="Online, level up, morte (level caiu), kill com Pz lock e tag Caçando — neste navegador com a página aberta."
+        description="Online, level up, morte (queda de level no poll), Pz lock (kill PvP em deaths.php, até ~1 ciclo de atraso) e Caçando — neste navegador com a página aberta."
       >
         <SettingToggle
           label="Som"
@@ -1089,11 +1451,43 @@ function AppSettingsPanel({
             patch({ desktopNotifyEnabled: v });
           }}
         />
+        <SettingToggle
+          label="Registrar Caçando nos Logs"
+          hint="Só afeta a aba Logs; som/notificação de Caçando segue os toggles acima."
+          checked={settings.logHuntingEnabled}
+          onChange={(v) => patch({ logHuntingEnabled: v })}
+        />
       </SettingsSection>
+
+      <div
+        className={
+          scanStatus?.lastError
+            ? "settings-status settings-status--warn"
+            : "settings-status"
+        }
+      >
+        <div>
+          <strong>Scan (whoisonline)</strong>
+          <p className="muted small">
+            {scanSummary}
+            {nextScan}
+          </p>
+        </div>
+        {scanStatus?.lastError ? (
+          <span className="settings-status__badge">Erro no último scan</span>
+        ) : (
+          <span className="settings-status__badge settings-status__badge--ok">
+            OK
+          </span>
+        )}
+      </div>
+      {scanStatus?.lastError ? (
+        <p className="alert alert-warn">{scanStatus.lastError}</p>
+      ) : null}
 
       <SettingsSection
         title="Scan de alts"
-        description="Correlaciona saída/entrada no whoisonline. Lista extra na aba Scan."
+        description="Correlaciona saída/entrada no whoisonline — poll próprio, só varre whoisonline (independente do intervalo da enemy list). Lista extra na aba Scan."
       >
         <SettingToggle
           label="Ativar scan automático"
@@ -1119,11 +1513,48 @@ function AppSettingsPanel({
             }}
           />
         </SettingField>
+        <div className="settings-grid-2">
+          <SettingField
+            label="Intervalo do scan (s)"
+            hint="Mín. 20. Só whoisonline; não altera o poll da enemy list."
+          >
+            <input
+              className="settings-input"
+              type="number"
+              min={20}
+              max={600}
+              value={scanPollDraft}
+              onChange={(e) => setScanPollDraft(Number(e.target.value))}
+              onBlur={() => {
+                const n = Math.min(600, Math.max(20, scanPollDraft));
+                if (n !== settings.scanPollIntervalSeconds) {
+                  patch({ scanPollIntervalSeconds: n });
+                }
+              }}
+            />
+          </SettingField>
+          <SettingField label="Jitter do scan ± (s)" hint="0 a 120">
+            <input
+              className="settings-input"
+              type="number"
+              min={0}
+              max={120}
+              value={scanJitterDraft}
+              onChange={(e) => setScanJitterDraft(Number(e.target.value))}
+              onBlur={() => {
+                const n = Math.min(120, Math.max(0, scanJitterDraft));
+                if (n !== settings.scanJitterSeconds) {
+                  patch({ scanJitterSeconds: n });
+                }
+              }}
+            />
+          </SettingField>
+        </div>
       </SettingsSection>
 
       <SettingsSection
         title="Frequência de atualização"
-        description="Intervalo entre consultas ao site (+ variação aleatória para parecer menos robótico)."
+        description="Intervalo do poll principal (enemy list / bazaar) — não controla o scan de alts."
       >
         <div className="settings-grid-2">
           <SettingField label="Intervalo (segundos)" hint="Mín. 30, máx. 600">
@@ -1228,6 +1659,9 @@ export function App() {
   const [rules, setRules] = useState<Rule[]>([]);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [status, setStatus] = useState<PollStatus | null>(null);
+  const [scanStatus, setScanStatus] = useState<
+    import("./api.js").ScanPollStatus | null
+  >(null);
   const [form, setForm] = useState(emptyRuleForm);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1241,6 +1675,7 @@ export function App() {
     loadStoredEnemyLogs(),
   );
   const [pzlocks, setPzlocks] = useState<EnemyPzlockEntry[]>([]);
+  const [sseReconnecting, setSseReconnecting] = useState(false);
   const enemiesSnapshotRef = useRef<Map<string, EnemyMember> | null>(null);
   const pzlockIdsRef = useRef<Set<number> | null>(null);
 
@@ -1258,6 +1693,7 @@ export function App() {
       setSettings={setSettings}
       setTab={setTab}
       status={status}
+      scanStatus={scanStatus}
       imageLib={imageLib}
       syncingImages={syncingImages}
       setSyncingImages={setSyncingImages}
@@ -1285,28 +1721,47 @@ export function App() {
     void api.getImageLibraryStats().then(setImageLib);
   }, [onlyEnemy, refreshRules]);
 
+  const refetchLiveData = useCallback(() => {
+    void api.getEnemies().then((e) => setEnemies(e.enemies));
+    void api.getEnemyPzlocks().then((p) => setPzlocks(p.pzlocks));
+    void api.getStatus().then((s) => {
+      setStatus(s.status);
+      setScanStatus(s.scanStatus);
+      setSettings(normalizeAppSettings(s.settings));
+    });
+    if (!onlyEnemy) {
+      void api.getMatches().then((m) => setMatches(m.matches));
+    }
+  }, [onlyEnemy]);
+
   useEffect(() => {
     void api
       .getSettings()
       .then((s) => setSettings(normalizeAppSettings(s.settings)));
-    void api.getStatus().then((s) => {
-      setStatus(s.status);
-      setSettings(normalizeAppSettings(s.settings));
-    });
-    void api.getEnemies().then((e) => setEnemies(e.enemies));
-    void api.getEnemyPzlocks().then((p) => setPzlocks(p.pzlocks));
+    refetchLiveData();
+  }, [refetchLiveData]);
 
-    const es = new EventSource("/api/events");
-    es.onmessage = (ev) => {
+  useEffect(() => {
+    let es: EventSource | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+    let disposed = false;
+
+    const handleMessage = (ev: MessageEvent) => {
       try {
-        const data = JSON.parse(ev.data) as
+        const data = JSON.parse(ev.data as string) as
           | { type: "matches"; matches: Match[] }
           | { type: "status"; status: PollStatus }
           | { type: "settings"; settings: AppSettings }
           | { type: "enemyStatus"; enemies: EnemyMember[] }
-          | { type: "enemyPzlock"; pzlocks: EnemyPzlockEntry[] };
+          | { type: "enemyPzlock"; pzlocks: EnemyPzlockEntry[] }
+          | {
+              type: "scanStatus";
+              scanStatus: import("./api.js").ScanPollStatus;
+            };
         if (data.type === "matches") setMatches(data.matches);
         if (data.type === "status") setStatus(data.status);
+        if (data.type === "scanStatus") setScanStatus(data.scanStatus);
         if (data.type === "settings")
           setSettings(normalizeAppSettings(data.settings));
         if (data.type === "enemyStatus") setEnemies(data.enemies);
@@ -1315,10 +1770,41 @@ export function App() {
         /* heartbeat */
       }
     };
-    es.onerror = () =>
-      setError("Conexão SSE perdida — recarregue se não atualizar.");
-    return () => es.close();
-  }, [refreshRules]);
+
+    const connect = () => {
+      if (disposed) return;
+      es?.close();
+      es = new EventSource("/api/events");
+      es.onmessage = handleMessage;
+      es.onopen = () => {
+        attempt = 0;
+        setSseReconnecting(false);
+        setError((prev) =>
+          prev?.startsWith("Reconectando") || prev?.includes("SSE")
+            ? null
+            : prev,
+        );
+      };
+      es.onerror = () => {
+        es?.close();
+        es = null;
+        setSseReconnecting(true);
+        const delay = Math.min(15_000, 2000 * 2 ** attempt);
+        attempt += 1;
+        setError(`Reconectando ao servidor… (tentativa ${attempt})`);
+        refetchLiveData();
+        reconnectTimer = setTimeout(connect, delay);
+      };
+    };
+
+    connect();
+
+    return () => {
+      disposed = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      es?.close();
+    };
+  }, [refetchLiveData]);
 
   useEffect(() => {
     if (settings?.desktopNotifyEnabled) {
@@ -1342,12 +1828,10 @@ export function App() {
 
   useEffect(() => {
     if (!settings) return;
-    const alertSettings =
-      settings.soundEnabled || settings.desktopNotifyEnabled ? settings : null;
     const { nextMap, logs } = processEnemyListAlerts(
       enemiesSnapshotRef.current,
       enemies,
-      alertSettings,
+      settings,
     );
     enemiesSnapshotRef.current = nextMap;
     appendAlertLogs(logs);
@@ -1355,12 +1839,10 @@ export function App() {
 
   useEffect(() => {
     if (!settings) return;
-    const alertSettings =
-      settings.soundEnabled || settings.desktopNotifyEnabled ? settings : null;
     const { nextIds, logs } = processEnemyPzlockAlerts(
       pzlockIdsRef.current,
       pzlocks,
-      alertSettings,
+      settings,
     );
     pzlockIdsRef.current = nextIds;
     appendAlertLogs(logs);
@@ -1485,7 +1967,15 @@ export function App() {
         </nav>
       )}
 
-      {error ? <div className="alert alert-error">{error}</div> : null}
+      {error ? (
+        <div
+          className={
+            sseReconnecting ? "alert alert-warn" : "alert alert-error"
+          }
+        >
+          {error}
+        </div>
+      ) : null}
 
       {!onlyEnemy && tab === "matches" && (
         <section className="panel">
@@ -1508,6 +1998,7 @@ export function App() {
           <EnemyStatusTable
             enemies={enemies}
             guildName={settings?.enemyGuildName ?? ""}
+            pzlocks={pzlocks}
           />
         </section>
       )}
@@ -1534,18 +2025,18 @@ export function App() {
 
       {onlyEnemy && enemyOnlyView === "scan" && (
         <section className="panel">
-          <h2>Scan</h2>
           <ScanAltPanel
             enemies={enemies}
             scanEnabled={scanEnabled}
-            lastPollAt={status?.lastPollAt ?? null}
+            scanPollIntervalSeconds={settings?.scanPollIntervalSeconds ?? 37}
+            lastScanAt={scanStatus?.lastScanAt ?? null}
             setError={setError}
           />
         </section>
       )}
 
       {onlyEnemy && enemyOnlyView === "logs" && (
-        <section className="panel">
+        <section className="panel panel--fill">
           <h2>Logs</h2>
           <EnemyLogsPanel logs={alertLogs} onClear={clearAlertLogs} />
         </section>
@@ -1562,6 +2053,7 @@ export function App() {
           <EnemyStatusTable
             enemies={enemies}
             guildName={settings?.enemyGuildName ?? ""}
+            pzlocks={pzlocks}
           />
         </section>
       )}
@@ -1588,11 +2080,11 @@ export function App() {
 
       {!onlyEnemy && tab === "scan" && (
         <section className="panel">
-          <h2>Scan</h2>
           <ScanAltPanel
             enemies={enemies}
             scanEnabled={scanEnabled}
-            lastPollAt={status?.lastPollAt ?? null}
+            scanPollIntervalSeconds={settings?.scanPollIntervalSeconds ?? 37}
+            lastScanAt={scanStatus?.lastScanAt ?? null}
             setError={setError}
           />
         </section>
@@ -1760,7 +2252,7 @@ export function App() {
       )}
 
       {!onlyEnemy && tab === "logs" && (
-        <section className="panel">
+        <section className="panel panel--fill">
           <h2>Logs</h2>
           <EnemyLogsPanel logs={alertLogs} onClear={clearAlertLogs} />
         </section>

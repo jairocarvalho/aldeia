@@ -2,7 +2,11 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { migrations, DEFAULT_SETTINGS } from "./schema.js";
+import {
+  migrations,
+  DEFAULT_SETTINGS,
+  MIN_SCAN_POLL_INTERVAL_SECONDS,
+} from "./schema.js";
 import type { RuleInput, RuleRow } from "../rules/types.js";
 import type { MatchResult } from "../rules/types.js";
 import type { BazaarType } from "../bazaar/types.js";
@@ -26,9 +30,18 @@ import {
   type EnemyPzlockEntry,
 } from "./enemyPzlock.js";
 import {
+  listEnemyAlertLogs,
+  runEnemyAlertLogMigrations,
+  type EnemyAlertLogRow,
+} from "./enemyAlertLogs.js";
+import {
+  getScanPersistenceStats,
   listAllAltScores,
   listAltScoresForSubject,
   runScanMigrations,
+  type ScanPersistenceStats,
+  getScanPollStatus,
+  type ScanPollStatus,
 } from "./scan.js";
 import {
   createScanWatchlistEntry,
@@ -97,6 +110,7 @@ export function openDatabase(): Database.Database {
   runItemImageMigrations(db);
   runEnemyMemberMigrations(db);
   runEnemyPzlockMigrations(db);
+  runEnemyAlertLogMigrations(db);
   runScanMigrations(db);
   runScanWatchlistMigrations(db);
 
@@ -235,6 +249,9 @@ export interface AppSettings {
   onlyEnemyList: boolean;
   scanEnabled: boolean;
   scanMinConfidence: number;
+  logHuntingEnabled: boolean;
+  scanPollIntervalSeconds: number;
+  scanJitterSeconds: number;
 }
 
 export { listAltScoresForSubject };
@@ -257,6 +274,9 @@ export function getSettings(): AppSettings {
     onlyEnemyList: map.onlyEnemyList !== "false",
     scanEnabled: map.scanEnabled !== "false",
     scanMinConfidence: parseInt(map.scanMinConfidence ?? "0", 10),
+    logHuntingEnabled: map.logHuntingEnabled === "true",
+    scanPollIntervalSeconds: parseInt(map.scanPollIntervalSeconds ?? "37", 10),
+    scanJitterSeconds: parseInt(map.scanJitterSeconds ?? "8", 10),
   };
 }
 
@@ -293,6 +313,22 @@ export function patchSettings(
   if (partial.scanMinConfidence !== undefined) {
     upsert.run("scanMinConfidence", String(partial.scanMinConfidence));
   }
+  if (partial.logHuntingEnabled !== undefined) {
+    upsert.run("logHuntingEnabled", String(partial.logHuntingEnabled));
+  }
+  if (partial.scanPollIntervalSeconds !== undefined) {
+    const n = Math.max(
+      MIN_SCAN_POLL_INTERVAL_SECONDS,
+      partial.scanPollIntervalSeconds,
+    );
+    upsert.run("scanPollIntervalSeconds", String(n));
+  }
+  if (partial.scanJitterSeconds !== undefined) {
+    upsert.run(
+      "scanJitterSeconds",
+      String(Math.max(0, partial.scanJitterSeconds)),
+    );
+  }
   return getSettings();
 }
 
@@ -326,6 +362,19 @@ export function getAllAltScores(world?: string): ReturnType<typeof listAllAltSco
   );
 }
 
+export function getScanStats(): ScanPersistenceStats & { dbPath: string } {
+  return {
+    ...getScanPersistenceStats(db),
+    dbPath: getDbPath(),
+  };
+}
+
+export function getScanStatus(): ScanPollStatus {
+  return getScanPollStatus(db);
+}
+
+export type { ScanPollStatus };
+
 export {
   listScanWatchlist,
   createScanWatchlistEntry,
@@ -341,6 +390,12 @@ export function listEnemies(): EnemyMember[] {
 export function listEnemyPzlocks(): EnemyPzlockEntry[] {
   return listActiveEnemyPzlocks(db);
 }
+
+export function listEnemyServerLogs(limit = 200): EnemyAlertLogRow[] {
+  return listEnemyAlertLogs(db, limit);
+}
+
+export type { EnemyAlertLogRow };
 
 export { processEnemyPzlockFromDeaths, type EnemyPzlockEntry };
 
