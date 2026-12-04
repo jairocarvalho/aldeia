@@ -21,6 +21,17 @@ export interface PowerGamerRow {
   gainedToday: number;
 }
 
+export interface DeathRow {
+  victimName: string;
+  victimLevel: number | null;
+  killedAt: string;
+  killerName: string;
+  killerIsPlayer: boolean;
+  world: string;
+  victimProfileUrl: string;
+  killerProfileUrl: string | null;
+}
+
 export interface EnemyMember {
   name: string;
   rank: string;
@@ -34,6 +45,8 @@ export interface EnemyMember {
   gainedToday: number | null;
   huntingSince: string | null;
   leveledUpAt: string | null;
+  diedAt: string | null;
+  levelBeforeDeath: number | null;
   profileUrl: string;
   updatedAt: string;
 }

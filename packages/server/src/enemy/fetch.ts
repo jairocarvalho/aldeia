@@ -6,11 +6,14 @@ import {
   parseGuildWorld,
   parseWhoIsOnlineFromHtml,
   parsePowergamersFromHtml,
+  parseDeathsFromHtml,
   powergamersPageUrl,
   WHO_IS_ONLINE_URL,
+  DEATHS_URL,
   POWERGAMERS_MIN_GAIN,
 } from "./parse.js";
 import type {
+  DeathRow,
   GuildMemberRow,
   OnlinePlayerRow,
   PowerGamerRow,
@@ -21,6 +24,7 @@ export interface EnemyFetchResult {
   members: GuildMemberRow[];
   onlinePlayers: OnlinePlayerRow[];
   powergamers: PowerGamerRow[];
+  deaths: DeathRow[];
 }
 
 export async function fetchAllPowergamers(): Promise<PowerGamerRow[]> {
@@ -58,6 +62,7 @@ export async function fetchEnemySnapshot(
 ): Promise<EnemyFetchResult> {
   const guildHtml = await fetchAldeiaPage(guildPageUrl(guildName));
   const whoHtml = await fetchAldeiaPage(WHO_IS_ONLINE_URL);
+  const deathsHtml = await fetchAldeiaPage(DEATHS_URL);
   const powergamers = await fetchAllPowergamers();
 
   const world = parseGuildWorld(guildHtml);
@@ -71,6 +76,7 @@ export async function fetchEnemySnapshot(
   }
 
   const onlinePlayers = parseWhoIsOnlineFromHtml(whoHtml);
+  const deaths = parseDeathsFromHtml(deathsHtml);
 
-  return { world, members, onlinePlayers, powergamers };
+  return { world, members, onlinePlayers, powergamers, deaths };
 }

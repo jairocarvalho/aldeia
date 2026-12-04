@@ -112,11 +112,26 @@ export interface EnemyMember {
   hunting: boolean;
   gainedToday: number | null;
   leveledUpAt: string | null;
+  diedAt: string | null;
+  levelBeforeDeath: number | null;
   profileUrl: string;
   updatedAt: string;
 }
 
 export const LEVEL_UP_BADGE_MS = 12 * 60 * 60 * 1000;
+export const ENEMY_PZLOCK_MS = 15 * 60 * 1000;
+
+export interface EnemyPzlockEntry {
+  id: number;
+  killerName: string;
+  victimName: string;
+  victimLevel: number | null;
+  world: string;
+  killedAt: string;
+  pzlockUntil: string;
+  killerProfileUrl: string;
+  victimProfileUrl: string;
+}
 
 export interface PollStatus {
   lastPollAt: string | null;
@@ -164,6 +179,8 @@ export const api = {
     }),
   getMatches: () => request<{ matches: Match[] }>("/api/matches"),
   getEnemies: () => request<{ enemies: EnemyMember[] }>("/api/enemies"),
+  getEnemyPzlocks: () =>
+    request<{ pzlocks: EnemyPzlockEntry[] }>("/api/enemies/pzlock"),
   getScanAll: (world?: string) => {
     const q = world ? `?world=${encodeURIComponent(world)}` : "";
     return request<{

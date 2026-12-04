@@ -22,6 +22,14 @@ export function runEnemyMemberMigrations(database: Database.Database): void {
   if (!cols.some((c) => c.name === "hunting_since")) {
     database.exec("ALTER TABLE enemy_members ADD COLUMN hunting_since TEXT");
   }
+  if (!cols.some((c) => c.name === "died_at")) {
+    database.exec("ALTER TABLE enemy_members ADD COLUMN died_at TEXT");
+  }
+  if (!cols.some((c) => c.name === "level_before_death")) {
+    database.exec(
+      "ALTER TABLE enemy_members ADD COLUMN level_before_death INTEGER",
+    );
+  }
 }
 
 const PROFILE_BASE = "https://aldeiaonline.com/characterprofile.php?name=";
@@ -48,6 +56,8 @@ function rowToEnemy(row: Record<string, unknown>): EnemyMember {
     gainedToday: (row.gained_today as number | null) ?? null,
     huntingSince: (row.hunting_since as string | null) ?? null,
     leveledUpAt: (row.leveled_up_at as string | null) ?? null,
+    diedAt: (row.died_at as string | null) ?? null,
+    levelBeforeDeath: (row.level_before_death as number | null) ?? null,
     profileUrl: row.profile_url as string,
     updatedAt: row.updated_at as string,
   };
@@ -73,6 +83,17 @@ export function compareEnemyMembers(a: EnemyMember, b: EnemyMember): number {
 export function isLevelUpBadgeActive(m: EnemyMember, now = Date.now()): boolean {
   if (!m.leveledUpAt) return false;
   return now - Date.parse(m.leveledUpAt) < LEVEL_UP_BADGE_MS;
+}
+
+export function isDeathBadgeActive(m: EnemyMember, now = Date.now()): boolean {
+  if (!m.diedAt) return false;
+  return now - Date.parse(m.diedAt) < LEVEL_UP_BADGE_MS;
+}
+
+export function formatDeathBadgeText(m: EnemyMember): string {
+  const before = m.levelBeforeDeath ?? m.level;
+  if (before === m.level) return `Morreu: ${m.level}`;
+  return `Morreu: ${before} → ${m.level}`;
 }
 
 export interface HuntingStateInput {
@@ -154,6 +175,8 @@ export function isHuntingBadgeActive(
 export interface EnemyPollAlerts {
   newlyOnline: EnemyMember[];
   leveledUp: EnemyMember[];
+  newlyHunting: EnemyMember[];
+  newlyDied: EnemyMember[];
 }
 
 export function applyEnemyPollSnapshot(
@@ -187,8 +210,9 @@ export function applyEnemyPollSnapshot(
   const upsert = db.prepare(
     `INSERT INTO enemy_members (
       name, rank, title, vocation, world, level, previous_level,
-      online, hunting, gained_today, hunting_since, leveled_up_at, profile_url, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      online, hunting, gained_today, hunting_since, leveled_up_at,
+      died_at, level_before_death, profile_url, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     ON CONFLICT(name) DO UPDATE SET
       rank = excluded.rank,
       title = excluded.title,
@@ -201,6 +225,8 @@ export function applyEnemyPollSnapshot(
       gained_today = excluded.gained_today,
       hunting_since = excluded.hunting_since,
       leveled_up_at = excluded.leveled_up_at,
+      died_at = excluded.died_at,
+      level_before_death = excluded.level_before_death,
       profile_url = excluded.profile_url,
       updated_at = datetime('now')`,
   );
@@ -208,6 +234,8 @@ export function applyEnemyPollSnapshot(
   const rosterNames = new Set<string>();
   const newlyOnline: EnemyMember[] = [];
   const leveledUp: EnemyMember[] = [];
+  const newlyHunting: EnemyMember[] = [];
+  const newlyDied: EnemyMember[] = [];
   const now = Date.now();
 
   const tx = db.transaction(() => {
@@ -223,23 +251,39 @@ export function applyEnemyPollSnapshot(
 
       let leveledUpAt = prev?.leveledUpAt ?? null;
       let previousLevel = prev?.previousLevel ?? null;
+      let diedAt = prev?.diedAt ?? null;
+      let levelBeforeDeath = prev?.levelBeforeDeath ?? null;
 
       if (leveledUpAt && now - Date.parse(leveledUpAt) >= LEVEL_UP_BADGE_MS) {
         leveledUpAt = null;
         previousLevel = null;
       }
+      if (diedAt && now - Date.parse(diedAt) >= LEVEL_UP_BADGE_MS) {
+        diedAt = null;
+        levelBeforeDeath = null;
+      }
 
       const hadStoredLevel = prev != null;
       const storedLevel = prev?.level ?? null;
       let justLeveled = false;
+      let justDied = false;
 
-      if (hadStoredLevel && storedLevel != null && level > storedLevel) {
+      if (hadStoredLevel && storedLevel != null && level < storedLevel) {
+        levelBeforeDeath = storedLevel;
+        diedAt = new Date().toISOString();
+        leveledUpAt = null;
+        previousLevel = null;
+        justDied = true;
+      } else if (hadStoredLevel && storedLevel != null && level > storedLevel) {
         previousLevel = storedLevel;
         leveledUpAt = new Date().toISOString();
+        diedAt = null;
+        levelBeforeDeath = null;
         justLeveled = true;
       }
 
       const wasOnline = prev?.online ?? false;
+      const wasHunting = prev?.hunting ?? false;
       const powerHit = powerByName.get(normalizeCharacterName(m.name));
       const currentGained = powerHit?.gainedToday ?? null;
       const { hunting, gainedToday, huntingSince } = resolveHuntingState({
@@ -262,6 +306,8 @@ export function applyEnemyPollSnapshot(
         gainedToday,
         huntingSince,
         leveledUpAt,
+        diedAt,
+        levelBeforeDeath,
         profileUrl: profileUrl(m.name),
         updatedAt: new Date().toISOString(),
       };
@@ -279,11 +325,15 @@ export function applyEnemyPollSnapshot(
         member.gainedToday,
         member.huntingSince,
         member.leveledUpAt,
+        member.diedAt,
+        member.levelBeforeDeath,
         member.profileUrl,
       );
 
       if (online && !wasOnline) newlyOnline.push(member);
       if (justLeveled) leveledUp.push(member);
+      if (justDied) newlyDied.push(member);
+      if (hunting && !wasHunting && online) newlyHunting.push(member);
     }
 
     if (rosterNames.size === 0) {
@@ -298,5 +348,5 @@ export function applyEnemyPollSnapshot(
   });
 
   tx();
-  return { newlyOnline, leveledUp };
+  return { newlyOnline, leveledUp, newlyHunting, newlyDied };
 }

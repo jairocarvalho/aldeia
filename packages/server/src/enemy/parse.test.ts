@@ -7,6 +7,7 @@ import {
   parseGuildWorld,
   parseWhoIsOnlineFromHtml,
   parsePowergamersFromHtml,
+  parseDeathsFromHtml,
   collectPowergamersUntilMinGain,
 } from "./parse.js";
 
@@ -84,5 +85,17 @@ const merged = collectPowergamersUntilMinGain([
   ],
 ]);
 assert(merged.length === 1 && merged[0].name === "A", "stop at min gain");
+
+const deathsHtml = fs.readFileSync(
+  path.join(fixtureRoot, "deaths-sample.html"),
+  "utf8",
+);
+const deaths = parseDeathsFromHtml(deathsHtml);
+assert(deaths.length === 2, "deaths row count");
+const pvp = deaths.find((d) => d.killerName === "Enemy Killer");
+assert(pvp?.killerIsPlayer === true, "pvp kill flagged");
+assert(pvp?.victimLevel === 42, "victim level");
+const pve = deaths.find((d) => d.killerName === "Rat");
+assert(pve?.killerIsPlayer === false, "pve not player");
 
 console.log("enemy.parse.test ok");

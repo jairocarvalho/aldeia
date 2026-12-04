@@ -7,13 +7,26 @@ import {
   type PollStatus,
   type Rule,
   type EnemyMember,
+  type EnemyPzlockEntry,
   BAZAAR_TYPES,
   LEVEL_UP_BADGE_MS,
+  ENEMY_PZLOCK_MS,
   TITLE_BAZAAR,
   TITLE_ENEMY_ONLY,
   type UnitKind,
   type BazaarType,
 } from "./api";
+import {
+  processEnemyListAlerts,
+  processEnemyPzlockAlerts,
+  requestEnemyNotificationPermission,
+} from "./enemyAlerts";
+import {
+  loadStoredEnemyLogs,
+  mergeEnemyLogs,
+  saveStoredEnemyLogs,
+  type EnemyLogEntry,
+} from "./enemyLogs";
 
 function formatBrl(n: number): string {
   return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -51,6 +64,113 @@ function StatusItem({
       <StatusIcon>{icon}</StatusIcon>
       <span className="status-item__value">{value}</span>
     </span>
+  );
+}
+
+function usePollProgressPercent(status: PollStatus): number {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 300);
+    return () => window.clearInterval(t);
+  }, []);
+
+  if (!status.lastPollAt || !status.nextPollAt) return 0;
+  const start = Date.parse(status.lastPollAt);
+  const end = Date.parse(status.nextPollAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+    return 0;
+  }
+  return Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100));
+}
+
+function countOnlineVocations(enemies: EnemyMember[]) {
+  let knights = 0;
+  let paladins = 0;
+  let mages = 0;
+  for (const e of enemies) {
+    if (!e.online) continue;
+    const v = e.vocation.toLowerCase();
+    if (v.includes("knight")) knights += 1;
+    else if (v.includes("paladin")) paladins += 1;
+    else if (v.includes("sorcerer") || v.includes("druid")) mages += 1;
+  }
+  return { knights, paladins, mages };
+}
+
+function OnlineVocationStats({ enemies }: { enemies: EnemyMember[] }) {
+  const { knights, paladins, mages } = countOnlineVocations(enemies);
+  return (
+    <div className="vocation-stats" aria-label="Inimigos online por vocação">
+      <span className="vocation-stat" title="Knights online">
+        <img src="/knights.webp" alt="" className="vocation-stat__icon" />
+        <span className="vocation-stat__value">{knights}</span>
+      </span>
+      <span className="vocation-stat" title="Paladins online">
+        <img src="/paladins.webp" alt="" className="vocation-stat__icon" />
+        <span className="vocation-stat__value">{paladins}</span>
+      </span>
+      <span className="vocation-stat" title="Sorcerers e Druids online">
+        <img src="/mages.webp" alt="" className="vocation-stat__icon" />
+        <span className="vocation-stat__value">{mages}</span>
+      </span>
+    </div>
+  );
+}
+
+function EnemyLogsPanel({
+  logs,
+  onClear,
+}: {
+  logs: EnemyLogEntry[];
+  onClear: () => void;
+}) {
+  return (
+    <>
+      <div className="panel-heading-row">
+        <p className="muted small enemy-logs__hint">
+          Alertas detectados nesta aba (entrou, upou, morreu, matou). Mais
+          recentes no topo.
+        </p>
+        {logs.length > 0 ? (
+          <button type="button" className="btn-ghost small" onClick={onClear}>
+            Limpar
+          </button>
+        ) : null}
+      </div>
+      {logs.length === 0 ? (
+        <p className="muted">Nenhum alerta registrado ainda.</p>
+      ) : (
+        <ul className="enemy-logs">
+          {logs.map((entry) => (
+            <li key={entry.id}>{entry.line}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function StatusPanelHeading({
+  guildName,
+  enemies,
+}: {
+  guildName: string;
+  enemies: EnemyMember[];
+}) {
+  return (
+    <div className="panel-heading-row">
+      <h2>
+        Status
+        {guildName ? (
+          <span className="muted small">
+            {" "}
+            · {guildName}
+          </span>
+        ) : null}
+      </h2>
+      <OnlineVocationStats enemies={enemies} />
+    </div>
   );
 }
 
@@ -157,8 +277,11 @@ function StatusBar({
   onlyEnemy: boolean;
   enemyOnlineCount: number;
 }) {
+  const pollPct = usePollProgressPercent(status);
+
   return (
-    <div className="status-bar">
+    <div className="status-bar-card">
+      <div className="status-bar">
       <StatusItem
         title={`Último poll: ${formatWhen(status.lastPollAt)}`}
         value={formatClock(status.lastPollAt)}
@@ -222,6 +345,20 @@ function StatusBar({
           }
         />
       )}
+      </div>
+      <div
+        className="status-bar-progress"
+        role="progressbar"
+        aria-label="Progresso até o próximo poll"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(pollPct)}
+      >
+        <div
+          className="status-bar-progress__fill"
+          style={{ width: `${pollPct}%` }}
+        />
+      </div>
     </div>
   );
 }
@@ -229,6 +366,84 @@ function StatusBar({
 function isLevelUpBadgeActive(m: EnemyMember, now = Date.now()): boolean {
   if (!m.leveledUpAt) return false;
   return now - Date.parse(m.leveledUpAt) < LEVEL_UP_BADGE_MS;
+}
+
+function isDeathBadgeActive(m: EnemyMember, now = Date.now()): boolean {
+  if (!m.diedAt) return false;
+  return now - Date.parse(m.diedAt) < LEVEL_UP_BADGE_MS;
+}
+
+function formatDeathBadgeText(m: EnemyMember): string {
+  const before = m.levelBeforeDeath ?? m.level;
+  if (before === m.level) return `Morreu: ${m.level}`;
+  return `Morreu: ${before} → ${m.level}`;
+}
+
+function formatPzlockRemaining(pzlockUntil: string, now: number): string {
+  const ms = Date.parse(pzlockUntil) - now;
+  if (ms <= 0) return "0:00";
+  const totalSec = Math.ceil(ms / 1000);
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function EnemyPzlockTable({ pzlocks }: { pzlocks: EnemyPzlockEntry[] }) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const active = pzlocks.filter((p) => Date.parse(p.pzlockUntil) > now);
+
+  if (active.length === 0) {
+    return (
+      <p className="muted">
+        Nenhum inimigo em Pz lock agora. Kills em jogadores (Latest Deaths) da
+        guild aparecem aqui por 15 minutos.
+      </p>
+    );
+  }
+
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Killer (inimigo)</th>
+          <th>Vítima</th>
+          <th>Level</th>
+          <th>World</th>
+          <th>Kill</th>
+          <th>Restante</th>
+        </tr>
+      </thead>
+      <tbody>
+        {active.map((p) => (
+          <tr key={p.id}>
+            <td>
+              <a href={p.killerProfileUrl} target="_blank" rel="noreferrer">
+                {p.killerName}
+              </a>
+              <span className="pill pill-pzlock">Pz lock</span>
+            </td>
+            <td>
+              <a href={p.victimProfileUrl} target="_blank" rel="noreferrer">
+                {p.victimName}
+              </a>
+            </td>
+            <td>{p.victimLevel ?? "—"}</td>
+            <td className="small">{p.world}</td>
+            <td className="small muted">{formatWhen(p.killedAt)}</td>
+            <td className="small" title={`Até ${formatWhen(p.pzlockUntil)}`}>
+              {formatPzlockRemaining(p.pzlockUntil, now)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 }
 
 function EnemyStatusTable({
@@ -242,7 +457,7 @@ function EnemyStatusTable({
     return (
       <p className="muted">
         Nenhum membro carregado ainda. Aguarde o próximo poll ou confira o nome
-        da guild em Configurações ({guildName || "—"}).
+        da guild em Settings ({guildName || "—"}).
       </p>
     );
   }
@@ -255,12 +470,13 @@ function EnemyStatusTable({
           <th>Vocação</th>
           <th>Level</th>
           <th>Status</th>
-          <th>Upou</th>
+          <th>Up / Morreu</th>
         </tr>
       </thead>
       <tbody>
         {enemies.map((m) => {
           const up = isLevelUpBadgeActive(m);
+          const died = isDeathBadgeActive(m);
           return (
             <tr
               key={m.name}
@@ -303,6 +519,8 @@ function EnemyStatusTable({
                   <span className="pill pill-levelup">
                     Upou: {m.previousLevel} → {m.level}
                   </span>
+                ) : died ? (
+                  <span className="pill pill-death">{formatDeathBadgeText(m)}</span>
                 ) : (
                   <span className="muted">—</span>
                 )}
@@ -582,7 +800,7 @@ function ScanAltPanel({
   if (!scanEnabled) {
     return (
       <p className="muted small">
-        Scan desativado — ative em Configurações → “Ativar detecção por swap
+        Scan desativado — ative em Settings → “Ativar detecção por swap
         whoisonline”.
       </p>
     );
@@ -648,19 +866,93 @@ function ScanAltPanel({
   );
 }
 
-type TabId = "matches" | "enemies" | "scan" | "rules" | "settings";
-type EnemyOnlyView = "status" | "scan" | "settings";
+type TabId =
+  | "matches"
+  | "enemies"
+  | "pzlock"
+  | "scan"
+  | "logs"
+  | "rules"
+  | "settings";
+type EnemyOnlyView = "status" | "pzlock" | "scan" | "logs" | "settings";
 
 function AppTitle({ onlyEnemy }: { onlyEnemy: boolean }) {
   if (onlyEnemy) {
     return (
       <h1 className="app-title">
         <span className="badge badge-brand">A Firma</span>
-        <span className="app-title__suffix">Enemy list</span>
+        <span className="app-title__suffix">Enemy List</span>
       </h1>
     );
   }
   return <h1>{TITLE_BAZAAR}</h1>;
+}
+
+function SettingsSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="settings-section">
+      <header className="settings-section__head">
+        <h3>{title}</h3>
+        {description ? <p className="muted small">{description}</p> : null}
+      </header>
+      <div className="settings-section__body">{children}</div>
+    </section>
+  );
+}
+
+function SettingToggle({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="setting-row">
+      <div className="setting-row__text">
+        <span className="setting-row__label">{label}</span>
+        {hint ? <span className="muted small">{hint}</span> : null}
+      </div>
+      <label className="switch" aria-label={label}>
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <span className="switch__slider" />
+      </label>
+    </div>
+  );
+}
+
+function SettingField({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="setting-field">
+      <span className="setting-field__label">{label}</span>
+      {hint ? <span className="muted small">{hint}</span> : null}
+      {children}
+    </label>
+  );
 }
 
 function AppSettingsPanel({
@@ -684,54 +976,196 @@ function AppSettingsPanel({
   setError: (m: string | null) => void;
   setImageLib: (v: { count: number; lastUpdated: string | null }) => void;
 }) {
-  return (
-    <section className="panel settings">
-      <h2>Modo do app</h2>
-      <label className="toggle">
-        <input
-          type="checkbox"
-          checked={settings.onlyEnemyList}
-          onChange={(e) =>
-            void api
-              .patchSettings({ onlyEnemyList: e.target.checked })
-              .then((s) => {
-                setSettings(s.settings);
-                if (s.settings.onlyEnemyList) setTab("enemies");
-              })
-          }
-        />
-        <span>Somente Enemy list (esconde Trade Bazaar)</span>
-      </label>
+  const patch = useCallback(
+    (partial: Partial<AppSettings>) => {
+      void api
+        .patchSettings(partial)
+        .then((s) => setSettings(normalizeAppSettings(s.settings)));
+    },
+    [setSettings],
+  );
 
-      <h2>Alertas</h2>
-      <label className="toggle">
-        <input
-          type="checkbox"
+  const [guildDraft, setGuildDraft] = useState(settings.enemyGuildName);
+  const [pollDraft, setPollDraft] = useState(settings.pollIntervalSeconds);
+  const [jitterDraft, setJitterDraft] = useState(settings.jitterSeconds);
+  const [scanMinDraft, setScanMinDraft] = useState(settings.scanMinConfidence);
+
+  useEffect(() => setGuildDraft(settings.enemyGuildName), [settings.enemyGuildName]);
+  useEffect(
+    () => setPollDraft(settings.pollIntervalSeconds),
+    [settings.pollIntervalSeconds],
+  );
+  useEffect(() => setJitterDraft(settings.jitterSeconds), [settings.jitterSeconds]);
+  useEffect(
+    () => setScanMinDraft(settings.scanMinConfidence),
+    [settings.scanMinConfidence],
+  );
+
+  const pollSummary =
+    status?.lastPollAt != null
+      ? `Último poll ${formatWhen(status.lastPollAt)}`
+      : "Aguardando primeiro poll…";
+  const nextPoll =
+    status?.nextPollAt != null
+      ? ` · próximo ~${formatWhen(status.nextPollAt)}`
+      : "";
+
+  return (
+    <div className="panel settings-page">
+      <header className="settings-page__intro">
+        <h2>Settings</h2>
+        <p className="muted small">
+          Alterações são salvas automaticamente. Mantenha esta aba aberta para
+          ouvir alertas da enemy list no navegador.
+        </p>
+      </header>
+
+      <div
+        className={
+          status?.lastError
+            ? "settings-status settings-status--warn"
+            : "settings-status"
+        }
+      >
+        <div>
+          <strong>Coleta de dados</strong>
+          <p className="muted small">
+            {pollSummary}
+            {nextPoll}
+          </p>
+        </div>
+        {status?.lastError ? (
+          <span className="settings-status__badge">Erro no último poll</span>
+        ) : (
+          <span className="settings-status__badge settings-status__badge--ok">
+            OK
+          </span>
+        )}
+      </div>
+      {status?.lastError ? (
+        <p className="alert alert-warn">{status.lastError}</p>
+      ) : null}
+
+      <SettingsSection
+        title="Guild inimiga"
+        description="Nome exato da guild no site Aldeia (whoisonline e roster)."
+      >
+        <SettingField
+          label="Nome da guild"
+          hint="Pressione Tab ou clique fora para salvar."
+        >
+          <input
+            className="settings-input"
+            type="text"
+            value={guildDraft}
+            onChange={(e) => setGuildDraft(e.target.value)}
+            onBlur={() => {
+              const trimmed = guildDraft.trim();
+              if (trimmed && trimmed !== settings.enemyGuildName) {
+                patch({ enemyGuildName: trimmed });
+              }
+            }}
+            placeholder="Exercito Vermelho"
+          />
+        </SettingField>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Alertas — enemy list"
+        description="Online, level up, morte (level caiu), kill com Pz lock e tag Caçando — neste navegador com a página aberta."
+      >
+        <SettingToggle
+          label="Som"
+          hint="Beep curto quando algo importante mudar."
           checked={settings.soundEnabled}
-          onChange={(e) =>
-            void api
-              .patchSettings({ soundEnabled: e.target.checked })
-              .then((s) => setSettings(s.settings))
-          }
+          onChange={(v) => patch({ soundEnabled: v })}
         />
-        <span>Som no Windows (beep)</span>
-      </label>
-      <label className="toggle">
-        <input
-          type="checkbox"
+        <SettingToggle
+          label="Notificação do sistema"
+          hint="O navegador pode pedir permissão na primeira vez."
           checked={settings.desktopNotifyEnabled}
-          onChange={(e) =>
-            void api
-              .patchSettings({ desktopNotifyEnabled: e.target.checked })
-              .then((s) => setSettings(s.settings))
-          }
+          onChange={(v) => {
+            if (v) requestEnemyNotificationPermission();
+            patch({ desktopNotifyEnabled: v });
+          }}
         />
-        <span>Notificação desktop</span>
-      </label>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Scan de alts"
+        description="Correlaciona saída/entrada no whoisonline. Lista extra na aba Scan."
+      >
+        <SettingToggle
+          label="Ativar scan automático"
+          checked={settings.scanEnabled ?? true}
+          onChange={(v) => patch({ scanEnabled: v })}
+        />
+        <SettingField
+          label="Confiança mínima na tabela (%)"
+          hint="Oculta pares abaixo deste valor na aba Scan."
+        >
+          <input
+            className="settings-input settings-input--narrow"
+            type="number"
+            min={0}
+            max={100}
+            value={scanMinDraft}
+            onChange={(e) => setScanMinDraft(Number(e.target.value))}
+            onBlur={() => {
+              const n = Math.min(100, Math.max(0, scanMinDraft));
+              if (n !== settings.scanMinConfidence) {
+                patch({ scanMinConfidence: n });
+              }
+            }}
+          />
+        </SettingField>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Frequência de atualização"
+        description="Intervalo entre consultas ao site (+ variação aleatória para parecer menos robótico)."
+      >
+        <div className="settings-grid-2">
+          <SettingField label="Intervalo (segundos)" hint="Mín. 30, máx. 600">
+            <input
+              className="settings-input"
+              type="number"
+              min={30}
+              max={600}
+              value={pollDraft}
+              onChange={(e) => setPollDraft(Number(e.target.value))}
+              onBlur={() => {
+                const n = Math.min(600, Math.max(30, pollDraft));
+                if (n !== settings.pollIntervalSeconds) {
+                  patch({ pollIntervalSeconds: n });
+                }
+              }}
+            />
+          </SettingField>
+          <SettingField label="Jitter ± (segundos)" hint="0 a 120">
+            <input
+              className="settings-input"
+              type="number"
+              min={0}
+              max={120}
+              value={jitterDraft}
+              onChange={(e) => setJitterDraft(Number(e.target.value))}
+              onBlur={() => {
+                const n = Math.min(120, Math.max(0, jitterDraft));
+                if (n !== settings.jitterSeconds) {
+                  patch({ jitterSeconds: n });
+                }
+              }}
+            />
+          </SettingField>
+        </div>
+      </SettingsSection>
 
       {!settings.onlyEnemyList ? (
-        <>
-          <h2>Ícones do bazaar</h2>
+        <SettingsSection
+          title="Trade Bazaar"
+          description="Ícones dos itens nas regras de match."
+        >
           <p className="muted small">
             {imageLib
               ? `${imageLib.count} itens na biblioteca${
@@ -764,94 +1198,26 @@ function AppSettingsPanel({
           >
             {syncingImages
               ? "Varrendo trade…"
-              : "Varrer trade e atualizar ícones"}
+              : "Atualizar ícones do bazaar"}
           </button>
-        </>
+        </SettingsSection>
       ) : null}
 
-      <h2>Inimigos (guild)</h2>
-      <label>
-        Nome da guild no site
-        <input
-          type="text"
-          value={settings.enemyGuildName}
-          onChange={(e) =>
-            void api
-              .patchSettings({ enemyGuildName: e.target.value })
-              .then((s) => setSettings(s.settings))
-          }
-          placeholder="Exercito Vermelho"
+      <SettingsSection
+        title="Interface"
+        description="Modo focado só na lista de inimigos, sem abas de trade."
+      >
+        <SettingToggle
+          label="Somente Enemy list"
+          hint="Esconde Matches e Regras do Trade Bazaar."
+          checked={settings.onlyEnemyList}
+          onChange={(v) => {
+            patch({ onlyEnemyList: v });
+            if (v) setTab("enemies");
+          }}
         />
-      </label>
-      <p className="muted small">
-        Lista de membros, nível e presença online atualizados a cada poll.
-      </p>
-
-      <h2>Scan (possíveis alts)</h2>
-      <label className="toggle">
-        <input
-          type="checkbox"
-          checked={settings.scanEnabled ?? true}
-          onChange={(e) =>
-            void api
-              .patchSettings({ scanEnabled: e.target.checked })
-              .then((s) => setSettings(s.settings))
-          }
-        />
-        <span>Ativar detecção por swap whoisonline</span>
-      </label>
-      <label>
-        Confiança mínima na UI (%)
-        <input
-          type="number"
-          min={0}
-          max={100}
-          value={settings.scanMinConfidence}
-          onChange={(e) =>
-            void api
-              .patchSettings({
-                scanMinConfidence: Number(e.target.value),
-              })
-              .then((s) => setSettings(s.settings))
-          }
-        />
-      </label>
-
-      <h2>Polling</h2>
-      <label>
-        Intervalo base (segundos)
-        <input
-          type="number"
-          min={30}
-          max={600}
-          value={settings.pollIntervalSeconds}
-          onChange={(e) =>
-            void api
-              .patchSettings({
-                pollIntervalSeconds: Number(e.target.value),
-              })
-              .then((s) => setSettings(s.settings))
-          }
-        />
-      </label>
-      <label>
-        Jitter (± segundos)
-        <input
-          type="number"
-          min={0}
-          max={120}
-          value={settings.jitterSeconds}
-          onChange={(e) =>
-            void api
-              .patchSettings({ jitterSeconds: Number(e.target.value) })
-              .then((s) => setSettings(s.settings))
-          }
-        />
-      </label>
-      {status?.lastError ? (
-        <p className="alert alert-warn">Último erro: {status.lastError}</p>
-      ) : null}
-    </section>
+      </SettingsSection>
+    </div>
   );
 }
 
@@ -871,10 +1237,19 @@ export function App() {
   } | null>(null);
   const [syncingImages, setSyncingImages] = useState(false);
   const [enemyOnlyView, setEnemyOnlyView] = useState<EnemyOnlyView>("status");
+  const [alertLogs, setAlertLogs] = useState<EnemyLogEntry[]>(() =>
+    loadStoredEnemyLogs(),
+  );
+  const [pzlocks, setPzlocks] = useState<EnemyPzlockEntry[]>([]);
+  const enemiesSnapshotRef = useRef<Map<string, EnemyMember> | null>(null);
+  const pzlockIdsRef = useRef<Set<number> | null>(null);
 
   const onlyEnemy = settings?.onlyEnemyList ?? true;
   const scanEnabled = settings?.scanEnabled ?? true;
   const enemyOnlineCount = enemies.filter((e) => e.online).length;
+  const pzlockCount = pzlocks.filter(
+    (p) => Date.parse(p.pzlockUntil) > Date.now(),
+  ).length;
   useDocumentTitle(onlyEnemy, matches, enemies);
 
   const settingsPanel = settings ? (
@@ -890,9 +1265,9 @@ export function App() {
       setImageLib={setImageLib}
     />
   ) : (
-    <section className="panel settings">
+    <div className="panel settings-page">
       <p className="muted">Carregando configurações…</p>
-    </section>
+    </div>
   );
 
   const refreshRules = useCallback(async () => {
@@ -919,6 +1294,7 @@ export function App() {
       setSettings(normalizeAppSettings(s.settings));
     });
     void api.getEnemies().then((e) => setEnemies(e.enemies));
+    void api.getEnemyPzlocks().then((p) => setPzlocks(p.pzlocks));
 
     const es = new EventSource("/api/events");
     es.onmessage = (ev) => {
@@ -927,12 +1303,14 @@ export function App() {
           | { type: "matches"; matches: Match[] }
           | { type: "status"; status: PollStatus }
           | { type: "settings"; settings: AppSettings }
-          | { type: "enemyStatus"; enemies: EnemyMember[] };
+          | { type: "enemyStatus"; enemies: EnemyMember[] }
+          | { type: "enemyPzlock"; pzlocks: EnemyPzlockEntry[] };
         if (data.type === "matches") setMatches(data.matches);
         if (data.type === "status") setStatus(data.status);
         if (data.type === "settings")
           setSettings(normalizeAppSettings(data.settings));
         if (data.type === "enemyStatus") setEnemies(data.enemies);
+        if (data.type === "enemyPzlock") setPzlocks(data.pzlocks);
       } catch {
         /* heartbeat */
       }
@@ -941,6 +1319,52 @@ export function App() {
       setError("Conexão SSE perdida — recarregue se não atualizar.");
     return () => es.close();
   }, [refreshRules]);
+
+  useEffect(() => {
+    if (settings?.desktopNotifyEnabled) {
+      requestEnemyNotificationPermission();
+    }
+  }, [settings?.desktopNotifyEnabled]);
+
+  const appendAlertLogs = useCallback((incoming: EnemyLogEntry[]) => {
+    if (incoming.length === 0) return;
+    setAlertLogs((prev) => {
+      const next = mergeEnemyLogs(prev, incoming);
+      saveStoredEnemyLogs(next);
+      return next;
+    });
+  }, []);
+
+  const clearAlertLogs = useCallback(() => {
+    setAlertLogs([]);
+    saveStoredEnemyLogs([]);
+  }, []);
+
+  useEffect(() => {
+    if (!settings) return;
+    const alertSettings =
+      settings.soundEnabled || settings.desktopNotifyEnabled ? settings : null;
+    const { nextMap, logs } = processEnemyListAlerts(
+      enemiesSnapshotRef.current,
+      enemies,
+      alertSettings,
+    );
+    enemiesSnapshotRef.current = nextMap;
+    appendAlertLogs(logs);
+  }, [enemies, settings, appendAlertLogs]);
+
+  useEffect(() => {
+    if (!settings) return;
+    const alertSettings =
+      settings.soundEnabled || settings.desktopNotifyEnabled ? settings : null;
+    const { nextIds, logs } = processEnemyPzlockAlerts(
+      pzlockIdsRef.current,
+      pzlocks,
+      alertSettings,
+    );
+    pzlockIdsRef.current = nextIds;
+    appendAlertLogs(logs);
+  }, [pzlocks, settings, appendAlertLogs]);
 
   async function saveRule(e: React.FormEvent) {
     e.preventDefault();
@@ -988,10 +1412,12 @@ export function App() {
 
   const tabItems: { id: TabId; label: string }[] = [
     { id: "matches", label: "Matches ativos" },
-    { id: "enemies", label: "Enemy Status" },
-    { id: "scan", label: "Scan (alts)" },
+    { id: "enemies", label: "Status" },
+    { id: "pzlock", label: "Pz Lock" },
+    { id: "scan", label: "Scan" },
+    { id: "logs", label: "Logs" },
     { id: "rules", label: "Regras" },
-    { id: "settings", label: "Configurações" },
+    { id: "settings", label: "Settings" },
   ];
 
   return (
@@ -1012,9 +1438,11 @@ export function App() {
         <nav className="tabs">
           {(
             [
-              ["status", "Enemy Status"],
-              ["scan", "Scan (alts)"],
-              ["settings", "Configurações"],
+              ["status", "Status"],
+              ["pzlock", "Pz Lock"],
+              ["scan", "Scan"],
+              ["logs", "Logs"],
+              ["settings", "Settings"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -1026,6 +1454,9 @@ export function App() {
               {label}
               {id === "status" && enemyOnlineCount > 0 ? (
                 <span className="badge">{enemyOnlineCount}</span>
+              ) : null}
+              {id === "pzlock" && pzlockCount > 0 ? (
+                <span className="badge">{pzlockCount}</span>
               ) : null}
             </button>
           ))}
@@ -1045,6 +1476,9 @@ export function App() {
               ) : null}
               {id === "enemies" && enemyOnlineCount > 0 ? (
                 <span className="badge">{enemyOnlineCount}</span>
+              ) : null}
+              {id === "pzlock" && pzlockCount > 0 ? (
+                <span className="badge">{pzlockCount}</span>
               ) : null}
             </button>
           ))}
@@ -1067,15 +1501,10 @@ export function App() {
 
       {onlyEnemy && enemyOnlyView === "status" && (
         <section className="panel">
-          <h2>
-            Enemy Status
-            {settings?.enemyGuildName ? (
-              <span className="muted small">
-                {" "}
-                · {settings.enemyGuildName}
-              </span>
-            ) : null}
-          </h2>
+          <StatusPanelHeading
+            guildName={settings?.enemyGuildName ?? ""}
+            enemies={enemies}
+          />
           <EnemyStatusTable
             enemies={enemies}
             guildName={settings?.enemyGuildName ?? ""}
@@ -1083,9 +1512,29 @@ export function App() {
         </section>
       )}
 
+      {onlyEnemy && enemyOnlyView === "pzlock" && (
+        <section className="panel">
+          <h2>
+            Pz Lock
+            <span className="muted small">
+              {" "}
+              · {Math.round(ENEMY_PZLOCK_MS / 60_000)} min após kill em jogador
+            </span>
+          </h2>
+          <p className="muted small">
+            Fonte:{" "}
+            <a href="https://aldeiaonline.com/deaths.php" target="_blank" rel="noreferrer">
+              Latest Deaths
+            </a>
+            . Só kills feitas por membros da guild (perfil do killer no site).
+          </p>
+          <EnemyPzlockTable pzlocks={pzlocks} />
+        </section>
+      )}
+
       {onlyEnemy && enemyOnlyView === "scan" && (
         <section className="panel">
-          <h2>Scan — possíveis alts</h2>
+          <h2>Scan</h2>
           <ScanAltPanel
             enemies={enemies}
             scanEnabled={scanEnabled}
@@ -1095,19 +1544,21 @@ export function App() {
         </section>
       )}
 
+      {onlyEnemy && enemyOnlyView === "logs" && (
+        <section className="panel">
+          <h2>Logs</h2>
+          <EnemyLogsPanel logs={alertLogs} onClear={clearAlertLogs} />
+        </section>
+      )}
+
       {onlyEnemy && enemyOnlyView === "settings" && settingsPanel}
 
       {!onlyEnemy && tab === "enemies" && (
         <section className="panel">
-          <h2>
-            Enemy Status
-            {settings?.enemyGuildName ? (
-              <span className="muted small">
-                {" "}
-                · {settings.enemyGuildName}
-              </span>
-            ) : null}
-          </h2>
+          <StatusPanelHeading
+            guildName={settings?.enemyGuildName ?? ""}
+            enemies={enemies}
+          />
           <EnemyStatusTable
             enemies={enemies}
             guildName={settings?.enemyGuildName ?? ""}
@@ -1115,9 +1566,29 @@ export function App() {
         </section>
       )}
 
+      {!onlyEnemy && tab === "pzlock" && (
+        <section className="panel">
+          <h2>
+            Pz Lock
+            <span className="muted small">
+              {" "}
+              · {Math.round(ENEMY_PZLOCK_MS / 60_000)} min após kill em jogador
+            </span>
+          </h2>
+          <p className="muted small">
+            Fonte:{" "}
+            <a href="https://aldeiaonline.com/deaths.php" target="_blank" rel="noreferrer">
+              Latest Deaths
+            </a>
+            . Só kills feitas por membros da guild (perfil do killer no site).
+          </p>
+          <EnemyPzlockTable pzlocks={pzlocks} />
+        </section>
+      )}
+
       {!onlyEnemy && tab === "scan" && (
         <section className="panel">
-          <h2>Scan — possíveis alts</h2>
+          <h2>Scan</h2>
           <ScanAltPanel
             enemies={enemies}
             scanEnabled={scanEnabled}
@@ -1285,6 +1756,13 @@ export function App() {
               ) : null}
             </div>
           </form>
+        </section>
+      )}
+
+      {!onlyEnemy && tab === "logs" && (
+        <section className="panel">
+          <h2>Logs</h2>
+          <EnemyLogsPanel logs={alertLogs} onClear={clearAlertLogs} />
         </section>
       )}
 

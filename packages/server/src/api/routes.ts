@@ -13,6 +13,7 @@ import {
   getImageLibraryStats,
   syncImageLibrary,
   listEnemies,
+  listEnemyPzlocks,
   getAltScores,
   getAllAltScores,
   getMonitoredScanSubjects,
@@ -88,6 +89,10 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/api/enemies", async () => ({
     enemies: listEnemies(),
+  }));
+
+  app.get("/api/enemies/pzlock", async () => ({
+    pzlocks: listEnemyPzlocks(),
   }));
 
   app.get("/api/scan/watchlist", async () => ({
@@ -199,6 +204,7 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     send({ type: "status", status: getPollStatus() });
     send({ type: "settings", settings: getSettings() });
     send({ type: "enemyStatus", enemies: listEnemies() });
+    send({ type: "enemyPzlock", pzlocks: listEnemyPzlocks() });
 
     const onBroadcast = (payload: SsePayload) => send(payload);
     bus.on("broadcast", onBroadcast);

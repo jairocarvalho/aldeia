@@ -1,5 +1,6 @@
 import * as cheerio from "cheerio";
 import type {
+  DeathRow,
   GuildMemberRow,
   OnlinePlayerRow,
   PowerGamerRow,
@@ -128,7 +129,88 @@ export function guildPageUrl(guildName: string): string {
 
 export const WHO_IS_ONLINE_URL = `${BASE}/sub.php?page=whoisonline`;
 export const POWERGAMERS_URL = `${BASE}/powergamers.php`;
+export const DEATHS_URL = `${BASE}/deaths.php`;
 export const POWERGAMERS_MIN_GAIN = 2000;
+
+function profileUrl(name: string): string {
+  return `${BASE}/characterprofile.php?name=${encodeURIComponent(name)}`;
+}
+
+function parseDeathListTime(raw: string): string | null {
+  const withComma = raw.trim().replace(/^(\d{1,2}\s+\w+\s+\d{4}),\s*/i, "$1 ");
+  const ms = Date.parse(withComma);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms).toISOString();
+}
+
+export function parseDeathsFromHtml(html: string): DeathRow[] {
+  const $ = cheerio.load(html);
+  const deaths: DeathRow[] = [];
+  let inDeathsTable = false;
+
+  $("table tr").each((_, row) => {
+    const headers = $(row).find("th");
+    if (headers.length > 0) {
+      const joined = headers
+        .map((_, el) => cellText($, el))
+        .get()
+        .join("|");
+      if (/victim/i.test(joined) && /killer/i.test(joined)) {
+        inDeathsTable = true;
+      }
+      return;
+    }
+    if (!inDeathsTable) return;
+
+    const cells = $(row).find("td");
+    if (cells.length < 4) return;
+
+    const victimCell = cells.get(0)!;
+    const timeText = cellText($, cells.get(1)!);
+    const killerCell = cells.get(2)!;
+    const world = cellText($, cells.get(3)!);
+    if (!WORLD_NAMES.test(world)) return;
+
+    const victimLink = $(victimCell)
+      .find('a[href*="characterprofile"]')
+      .first();
+    const victimRaw = cellText($, victimCell);
+    const victimName =
+      victimLink.text().trim() ||
+      parseCharacterDisplayName(victimRaw).name;
+    const levelM = victimRaw.match(/level\s*(\d+)/i);
+    const victimLevel = levelM ? parseInt(levelM[1], 10) : null;
+
+    const killerLink = $(killerCell)
+      .find('a[href*="characterprofile"]')
+      .first();
+    const killerIsPlayer = killerLink.length > 0;
+    let killerName = "";
+    if (killerIsPlayer) {
+      killerName = killerLink.text().trim();
+    } else {
+      const kt = cellText($, killerCell);
+      const m = kt.match(/^by\s+(.+)$/i);
+      killerName = m ? m[1].trim() : kt;
+    }
+
+    const killedAt = parseDeathListTime(timeText);
+    if (!victimName || !killerName || !killedAt) return;
+
+    deaths.push({
+      victimName,
+      victimLevel,
+      killedAt,
+      killerName,
+      killerIsPlayer,
+      world,
+      victimProfileUrl: profileUrl(victimName),
+      killerProfileUrl: killerIsPlayer ? profileUrl(killerName) : null,
+    });
+  });
+
+  return deaths;
+}
 
 export function powergamersPageUrl(page: number): string {
   const url = new URL(POWERGAMERS_URL);

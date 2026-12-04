@@ -20,6 +20,12 @@ import {
   type EnemyPollAlerts,
 } from "./enemyMembers.js";
 import {
+  listActiveEnemyPzlocks,
+  processEnemyPzlockFromDeaths,
+  runEnemyPzlockMigrations,
+  type EnemyPzlockEntry,
+} from "./enemyPzlock.js";
+import {
   listAllAltScores,
   listAltScoresForSubject,
   runScanMigrations,
@@ -90,6 +96,7 @@ export function openDatabase(): Database.Database {
   db.exec(migrations);
   runItemImageMigrations(db);
   runEnemyMemberMigrations(db);
+  runEnemyPzlockMigrations(db);
   runScanMigrations(db);
   runScanWatchlistMigrations(db);
 
@@ -330,6 +337,12 @@ export type { ScanWatchlistEntry };
 export function listEnemies(): EnemyMember[] {
   return listEnemyMembers(db);
 }
+
+export function listEnemyPzlocks(): EnemyPzlockEntry[] {
+  return listActiveEnemyPzlocks(db);
+}
+
+export { processEnemyPzlockFromDeaths, type EnemyPzlockEntry };
 
 export function syncEnemiesFromPoll(
   roster: GuildMemberRow[],
