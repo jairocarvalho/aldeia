@@ -42,6 +42,10 @@ import {
   type ScanPersistenceStats,
   getScanPollStatus,
   type ScanPollStatus,
+  resolveCanonicalScanWorld,
+  computeScanFilterStats,
+  type AltScoreRow,
+  type ScanFilterStats,
 } from "./scan.js";
 import {
   createScanWatchlistEntry,
@@ -61,10 +65,13 @@ import type {
 } from "../enemy/types.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const dataDir = path.resolve(__dirname, "../../../../data");
+const dataDir = process.env.ALDEIA_DATA_DIR?.trim()
+  ? path.resolve(process.env.ALDEIA_DATA_DIR.trim())
+  : path.resolve(__dirname, "../../../../data");
 const dbPath = path.join(dataDir, "aldeia-trader.db");
 
 let db: Database.Database;
+let databaseOpen = false;
 
 export function getDbPath(): string {
   return dbPath;
@@ -131,7 +138,21 @@ export function openDatabase(): Database.Database {
     seedExampleRules();
   }
 
+  databaseOpen = true;
+  console.log(`SQLite: ${dbPath}`);
   return db;
+}
+
+export function closeDatabase(): void {
+  if (!databaseOpen) return;
+  try {
+    db.pragma("wal_checkpoint(TRUNCATE)");
+    db.close();
+  } catch (err) {
+    console.error("Erro ao fechar SQLite:", err);
+  } finally {
+    databaseOpen = false;
+  }
 }
 
 function seedExampleRules(): void {
@@ -351,15 +372,103 @@ export function getMonitoredScanSubjects(): string[] {
   return mergeMonitoredSubjectNames(roster, watchlist);
 }
 
-export function getAllAltScores(world?: string): ReturnType<typeof listAllAltScores> {
+function tagSubjectMonitored(
+  rows: AltScoreRow[],
+  rosterNames: string[],
+): AltScoreRow[] {
+  const monitored = new Set(rosterNames.map((n) => n.toLowerCase()));
+  return rows.map((r) => ({
+    ...r,
+    subjectMonitored: monitored.has(r.subjectName.toLowerCase()),
+  }));
+}
+
+export function getScanApiPayload(options: {
+  queryWorld?: string;
+  includeStored?: boolean;
+}): {
+  canonicalWorld: string | null;
+  scanMinConfidence: number;
+  filterStats: ScanFilterStats;
+  results: AltScoreRow[];
+  historicalResults?: AltScoreRow[];
+} {
   const settings = getSettings();
-  const subjects = getMonitoredScanSubjects();
-  return listAllAltScores(
+  const roster = getMonitoredScanSubjects();
+  const rosterWorlds = listEnemyMembers(db)
+    .filter((m) => m.inRoster !== false)
+    .map((m) => m.world);
+  const canonicalWorld = resolveCanonicalScanWorld(
+    db,
+    options.queryWorld,
+    rosterWorlds,
+  );
+
+  const baseStats = computeScanFilterStats(
     db,
     settings.scanMinConfidence,
-    world,
-    subjects,
+    canonicalWorld,
+    roster,
   );
+
+  const listOpts = {
+    minConfidence: settings.scanMinConfidence,
+    world: canonicalWorld,
+    applyRosterFilter: false as const,
+  };
+
+  let results = listAllAltScores(db, listOpts);
+  if (
+    results.length === 0 &&
+    baseStats.afterConfidenceCount > 0 &&
+    canonicalWorld
+  ) {
+    results = listAllAltScores(db, {
+      minConfidence: settings.scanMinConfidence,
+      applyRosterFilter: false,
+    });
+  }
+
+  const tagged = tagSubjectMonitored(results, roster);
+  const filterStats: ScanFilterStats = {
+    ...baseStats,
+    visibleCount: tagged.length,
+  };
+
+  let historicalResults: AltScoreRow[] | undefined;
+  const wantHistorical =
+    options.includeStored === true ||
+    (baseStats.storedAltScoresCount > 0 && tagged.length === 0);
+  if (wantHistorical) {
+    historicalResults = listAllAltScores(db, {
+      minConfidence: settings.scanMinConfidence,
+      world: canonicalWorld,
+      applyRosterFilter: false,
+      limit: 200,
+    });
+    if (historicalResults.length === 0) {
+      historicalResults = listAllAltScores(db, {
+        minConfidence: settings.scanMinConfidence,
+        applyRosterFilter: false,
+        limit: 200,
+      });
+    }
+    historicalResults = tagSubjectMonitored(historicalResults, roster);
+  }
+
+  return {
+    canonicalWorld: canonicalWorld ?? null,
+    scanMinConfidence: settings.scanMinConfidence,
+    filterStats,
+    results: tagged,
+    historicalResults,
+  };
+}
+
+/** @deprecated use getScanApiPayload */
+export function getAllAltScores(world?: string): ReturnType<typeof listAllAltScores> {
+  const payload = getScanApiPayload({ queryWorld: world });
+  return payload.results;
 }
 
 export function getScanStats(): ScanPersistenceStats & { dbPath: string } {

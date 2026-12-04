@@ -994,7 +994,12 @@ function ScanAltPanel({
   const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(
     () => new Set(),
   );
-  const world = enemies[0]?.world;
+  const [showStored, setShowStored] = useState(false);
+  const [scanMeta, setScanMeta] = useState<{
+    canonicalWorld: string | null;
+    scanMinConfidence: number;
+    filterStats: import("./api.js").ScanFilterStats;
+  } | null>(null);
 
   const filteredRows = useMemo(() => {
     const q = monitoradoFilter.trim().toLowerCase();
@@ -1029,9 +1034,18 @@ function ScanAltPanel({
   const load = useCallback(() => {
     if (!scanEnabled) return;
     void api
-      .getScanAll(world)
+      .getScanAll({ includeStored: showStored })
       .then((r) => {
-        setRows(r.results);
+        const list =
+          r.results.length > 0
+            ? r.results
+            : (r.historicalResults ?? r.results);
+        setRows(list);
+        setScanMeta({
+          canonicalWorld: r.canonicalWorld,
+          scanMinConfidence: r.scanMinConfidence,
+          filterStats: r.filterStats,
+        });
         setMonitoredCount(r.monitoredCount);
         setEnemyRosterCount(r.enemyRosterCount);
         setWatchlist(r.watchlist);
@@ -1044,15 +1058,16 @@ function ScanAltPanel({
       })
       .catch(() => {
         setRows([]);
+        setScanMeta(null);
         setMonitoredCount(enemies.length);
         setEnemyRosterCount(enemies.length);
         setWatchlist([]);
       });
-  }, [scanEnabled, world, enemies.length]);
+  }, [scanEnabled, showStored, enemies.length]);
 
   useEffect(() => {
     load();
-  }, [load, lastScanAt]);
+  }, [load, lastScanAt, showStored]);
 
   const scanHeading = (
     <div className="panel-heading-row">
@@ -1123,10 +1138,42 @@ function ScanAltPanel({
         ) : null}
       </p>
       {rows.length === 0 ? (
-        <p className="muted">
-          Nenhum candidato correlacionado ainda — aguarde trocas de personagem
-          entre polls.
-        </p>
+        <div className="scan-empty-hint">
+          {persistence && persistence.altScoresCount > 0 && scanMeta ? (
+            <>
+              <p className="muted">
+                Há <strong>{persistence.altScoresCount}</strong> correlações
+                salvas no servidor, mas nenhuma aparece com os filtros atuais
+                (confiança mínima <strong>{scanMeta.scanMinConfidence}%</strong>
+                {scanMeta.canonicalWorld ? (
+                  <>
+                    , world <strong>{scanMeta.canonicalWorld}</strong>
+                  </>
+                ) : null}
+                , monitorados <strong>{monitoredCount}</strong>).
+              </p>
+              <p className="muted small">
+                No banco: {scanMeta.filterStats.afterConfidenceCount} após
+                confiança, {scanMeta.filterStats.afterWorldCount} após world,{" "}
+                {scanMeta.filterStats.afterRosterCount} subjects no roster.
+              </p>
+              {!showStored ? (
+                <button
+                  type="button"
+                  className="btn-ghost small"
+                  onClick={() => setShowStored(true)}
+                >
+                  Mostrar correlações salvas
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <p className="muted">
+              Nenhum candidato correlacionado ainda — aguarde trocas de
+              personagem entre polls.
+            </p>
+          )}
+        </div>
       ) : (
         <>
           <label className="scan-monitorado-filter">

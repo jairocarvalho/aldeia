@@ -16,7 +16,7 @@ import {
   listEnemyPzlocks,
   listEnemyServerLogs,
   getAltScores,
-  getAllAltScores,
+  getScanApiPayload,
   getMonitoredScanSubjects,
   getScanStats,
   getScanStatus,
@@ -158,23 +158,34 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.get<{ Querystring: { world?: string } }>("/api/scan", async (req) => {
+  app.get<{
+    Querystring: { world?: string; includeStored?: string };
+  }>("/api/scan", async (req) => {
     const enemies = listEnemies();
-    const world =
-      req.query.world?.trim() || enemies[0]?.world || undefined;
     const watchlist = listScanWatchlist(getDb());
     const persistence = getScanStats();
+    const scan = getScanApiPayload({
+      queryWorld: req.query.world?.trim() || undefined,
+      includeStored:
+        req.query.includeStored === "1" ||
+        req.query.includeStored === "true",
+    });
     return {
       monitoredCount: getMonitoredScanSubjects().length,
       enemyRosterCount: enemies.length,
       watchlistCount: watchlist.length,
       watchlist,
-      results: getAllAltScores(world),
+      canonicalWorld: scan.canonicalWorld,
+      scanMinConfidence: scan.scanMinConfidence,
+      filterStats: scan.filterStats,
+      results: scan.results,
+      historicalResults: scan.historicalResults,
       persistence: {
         altScoresCount: persistence.altScoresCount,
         swapEventsCount: persistence.swapEventsCount,
         watchlistCount: persistence.watchlistCount,
         worldSnapshots: persistence.worldSnapshots,
+        dbPath: persistence.dbPath,
       },
     };
   });

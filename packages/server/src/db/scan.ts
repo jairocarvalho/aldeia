@@ -326,6 +326,24 @@ export interface AltScoreRow {
   loginMatchCount: number;
   lastEventAt: string | null;
   profileUrl: string;
+  subjectMonitored?: boolean;
+}
+
+export interface ListAllAltScoresOptions {
+  minConfidence?: number;
+  world?: string;
+  rosterNames?: string[];
+  /** When false (default for /api/scan), all stored subjects are returned. */
+  applyRosterFilter?: boolean;
+  limit?: number;
+}
+
+export interface ScanFilterStats {
+  storedAltScoresCount: number;
+  afterConfidenceCount: number;
+  afterWorldCount: number;
+  afterRosterCount: number;
+  visibleCount: number;
 }
 
 const PROFILE_BASE = "https://aldeiaonline.com/characterprofile.php?name=";
@@ -345,23 +363,116 @@ function mapAltScoreRow(row: Record<string, unknown>): AltScoreRow {
   };
 }
 
+export function resolveCanonicalScanWorld(
+  db: Database.Database,
+  queryWorld: string | undefined,
+  rosterWorlds: string[],
+): string | undefined {
+  const q = queryWorld?.trim();
+  if (q) return q;
+
+  const counts = new Map<string, number>();
+  for (const w of rosterWorlds) {
+    const t = w.trim();
+    if (!t) continue;
+    counts.set(t, (counts.get(t) ?? 0) + 1);
+  }
+  let best: string | undefined;
+  let bestN = 0;
+  for (const [w, n] of counts) {
+    if (n > bestN) {
+      best = w;
+      bestN = n;
+    }
+  }
+  if (best) return best;
+
+  const snap = db
+    .prepare(
+      "SELECT world FROM scan_world_snapshots ORDER BY observed_at DESC LIMIT 1",
+    )
+    .get() as { world: string } | undefined;
+  return snap?.world;
+}
+
+export function computeScanFilterStats(
+  db: Database.Database,
+  minConfidence: number,
+  world: string | undefined,
+  rosterNames: string[],
+): Omit<ScanFilterStats, "visibleCount"> {
+  const storedAltScoresCount = (
+    db.prepare("SELECT COUNT(*) as c FROM alt_scores").get() as { c: number }
+  ).c;
+
+  const afterConfidenceCount = (
+    db
+      .prepare(
+        "SELECT COUNT(*) as c FROM alt_scores WHERE confidence_pct >= ?",
+      )
+      .get(minConfidence) as { c: number }
+  ).c;
+
+  let afterWorldCount = afterConfidenceCount;
+  if (world?.trim()) {
+    afterWorldCount = (
+      db
+        .prepare(
+          `SELECT COUNT(*) as c FROM alt_scores
+           WHERE confidence_pct >= ? AND lower(world) = lower(?)`,
+        )
+        .get(minConfidence, world.trim()) as { c: number }
+    ).c;
+  }
+
+  let afterRosterCount = 0;
+  if (rosterNames.length > 0) {
+    const rosterSet = new Set(rosterNames.map((n) => n.toLowerCase()));
+    const subjects = db
+      .prepare(
+        `SELECT DISTINCT lower(subject_name) as s FROM alt_scores
+         WHERE confidence_pct >= ?
+         ${world?.trim() ? "AND lower(world) = lower(?)" : ""}`,
+      )
+      .all(
+        ...(world?.trim()
+          ? [minConfidence, world.trim()]
+          : [minConfidence]),
+      ) as { s: string }[];
+    afterRosterCount = subjects.filter((r) => rosterSet.has(r.s)).length;
+  }
+
+  return {
+    storedAltScoresCount,
+    afterConfidenceCount,
+    afterWorldCount,
+    afterRosterCount,
+  };
+}
+
 export function listAllAltScores(
   db: Database.Database,
-  minConfidence = 0,
-  world?: string,
-  rosterNames?: string[],
+  options: ListAllAltScoresOptions = {},
 ): AltScoreRow[] {
+  const minConfidence = options.minConfidence ?? 0;
+  const world = options.world?.trim();
+  const applyRosterFilter = options.applyRosterFilter === true;
   const rosterSet =
-    rosterNames && rosterNames.length > 0
-      ? new Set(rosterNames.map((n) => n.toLowerCase()))
+    applyRosterFilter && options.rosterNames && options.rosterNames.length > 0
+      ? new Set(options.rosterNames.map((n) => n.toLowerCase()))
+      : null;
+  const limit =
+    options.limit != null && options.limit > 0
+      ? Math.floor(options.limit)
       : null;
 
   const rows = db
     .prepare(
       `SELECT * FROM alt_scores
        WHERE confidence_pct >= ?
-       ${world ? "AND world = ?" : ""}
-       ORDER BY confidence_pct DESC, total_weight DESC, subject_name ASC`,
+       ${world ? "AND lower(world) = lower(?)" : ""}
+       ORDER BY confidence_pct DESC, total_weight DESC, subject_name ASC
+       ${limit != null ? `LIMIT ${limit}` : ""}`,
     )
     .all(...(world ? [minConfidence, world] : [minConfidence])) as Record<
     string,
@@ -385,7 +496,7 @@ export function listAltScoresForSubject(
     .prepare(
       `SELECT * FROM alt_scores
        WHERE lower(subject_name) = lower(?)
-       ${world ? "AND world = ?" : ""}
+       ${world ? "AND lower(world) = lower(?)" : ""}
        AND confidence_pct >= ?
        ORDER BY confidence_pct DESC, total_weight DESC`,
     )

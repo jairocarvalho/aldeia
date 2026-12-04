@@ -81,7 +81,9 @@ Na tabela de matches, a coluna **Regra** mostra o ícone do item.
 
 SQLite em `data/aldeia-trader.db` (regras, settings, matches, enemy list, **scan/alts**, PZ lock, dedup de alertas, biblioteca de imagens).
 
-O arquivo **não** vai para o git (`data/*.db`). Na VPS o banco fica em `data/` no diretório do app — **nunca apague** `aldeia-trader.db` no deploy; só remova `-wal` / `-shm` **depois** de `systemctl stop`.
+O arquivo **não** vai para o git (`data/*.db`). Na VPS o banco fica em `data/` no diretório do app (ou em `ALDEIA_DATA_DIR` se definido). **Nunca apague** `aldeia-trader.db` no deploy.
+
+O SQLite usa modo **WAL** (`-wal` / `-shm`). Não remova esses arquivos manualmente — isso pode apagar dados que ainda não foram mesclados no `.db` principal.
 
 ## Deploy na VPS
 
@@ -92,9 +94,32 @@ chmod +x scripts/deploy-vps.sh
 sudo ./scripts/deploy-vps.sh
 ```
 
-Fluxo: para o serviço → backup em `data/backups/` → remove WAL/SHM → `git pull` → `npm run build` → sobe o serviço → health check. Se `alt_scores` estava com dados e zerou após deploy, o script avisa; restaure o backup mais recente.
+Fluxo: para o serviço → `PRAGMA wal_checkpoint` → backup consistente (`.backup`) em `data/backups/` → `git pull` → `npm run build` → sobe o serviço → health check. O script compara `altScoresCount` via **`GET /api/scan`** antes/depois; **falha** se o total no banco zerar após um deploy com dados.
 
-Metadados do scan: `GET /api/scan` (campo `persistence`) e `GET /api/status` (`scanPersistence`).
+Verificação manual:
+
+```bash
+curl -s http://127.0.0.1:3847/api/scan | head -c 400
+```
+
+Campo `persistence.altScoresCount` = total no SQLite; `filterStats.visibleCount` / `results` = o que a UI lista (filtros de confiança e world).
+
+### Restaurar backup
+
+Com o serviço parado:
+
+```bash
+sudo systemctl stop aldeia-trader
+cp data/backups/aldeia-trader.db.<stamp> data/aldeia-trader.db
+rm -f data/aldeia-trader.db-wal data/aldeia-trader.db-shm
+sudo systemctl start aldeia-trader
+```
+
+### systemd (recomendado)
+
+Na unit do serviço: `TimeoutStopSec=30`, `KillSignal=SIGTERM`. O processo Node faz checkpoint WAL ao receber SIGTERM.
+
+Metadados do scan: `GET /api/scan` (`persistence`, `filterStats`) e `GET /api/status` (`scanPersistence`).
 
 ## Fixture de teste
 

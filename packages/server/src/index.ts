@@ -5,6 +5,7 @@ import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
 import {
   openDatabase,
+  closeDatabase,
   getImageLibraryStats,
   syncImageLibrary,
 } from "./db/index.js";
@@ -16,8 +17,22 @@ import { startScanProfileQueue } from "./scan/profileQueue.js";
 const PORT = parseInt(process.env.PORT ?? "3847", 10);
 const HOST = process.env.HOST ?? "127.0.0.1";
 
+function registerShutdownHooks(): void {
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`${signal} recebido — fechando SQLite…`);
+    closeDatabase();
+    process.exit(0);
+  };
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+}
+
 async function main(): Promise<void> {
   openDatabase();
+  registerShutdownHooks();
 
   const app = Fastify({ logger: true });
 

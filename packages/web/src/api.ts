@@ -102,6 +102,15 @@ export interface AltScanCandidate {
   loginMatchCount: number;
   lastEventAt: string | null;
   profileUrl: string;
+  subjectMonitored?: boolean;
+}
+
+export interface ScanFilterStats {
+  storedAltScoresCount: number;
+  afterConfidenceCount: number;
+  afterWorldCount: number;
+  afterRosterCount: number;
+  visibleCount: number;
 }
 
 export interface ScanWatchlistEntry {
@@ -212,19 +221,26 @@ export const api = {
     request<{ logs: ServerEnemyAlertLog[] }>(
       `/api/enemies/logs?limit=${limit}`,
     ),
-  getScanAll: (world?: string) => {
-    const q = world ? `?world=${encodeURIComponent(world)}` : "";
+  getScanAll: (options?: { includeStored?: boolean }) => {
+    const params = new URLSearchParams();
+    if (options?.includeStored) params.set("includeStored", "1");
+    const q = params.toString() ? `?${params.toString()}` : "";
     return request<{
       monitoredCount: number;
       enemyRosterCount: number;
       watchlistCount: number;
       watchlist: ScanWatchlistEntry[];
+      canonicalWorld: string | null;
+      scanMinConfidence: number;
+      filterStats: ScanFilterStats;
       results: AltScanCandidate[];
+      historicalResults?: AltScanCandidate[];
       persistence?: {
         altScoresCount: number;
         swapEventsCount: number;
         watchlistCount: number;
         worldSnapshots: { world: string; observedAt: string }[];
+        dbPath?: string;
       };
     }>(`/api/scan${q}`);
   },

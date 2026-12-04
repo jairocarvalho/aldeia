@@ -9,6 +9,11 @@ SCAN_META_URL="${SCAN_META_URL:-http://127.0.0.1:3847/api/scan}"
 
 cd "$APP_DIR"
 
+# shellcheck source=/dev/null
+if [[ -f /root/.nvm/nvm.sh ]]; then
+  source /root/.nvm/nvm.sh
+fi
+
 if [[ ! -d data ]]; then
   echo "ERRO: pasta data/ não existe em $APP_DIR"
   exit 1
@@ -18,23 +23,52 @@ DB="data/aldeia-trader.db"
 BACKUP_DIR="data/backups"
 mkdir -p "$BACKUP_DIR"
 
-SCORES_BEFORE=0
-if [[ -f "$DB" ]] && command -v sqlite3 >/dev/null 2>&1; then
-  SCORES_BEFORE="$(sqlite3 "$DB" "SELECT COUNT(*) FROM alt_scores;" 2>/dev/null || echo 0)"
+read_scan_api() {
+  curl -sf "$SCAN_META_URL" 2>/dev/null | node -e "
+    let d = '';
+    process.stdin.on('data', (c) => { d += c; });
+    process.stdin.on('end', () => {
+      try {
+        const j = JSON.parse(d);
+        const stored = j.persistence?.altScoresCount ?? 0;
+        const visible = j.filterStats?.visibleCount ?? 0;
+        process.stdout.write(stored + ' ' + visible);
+      } catch {
+        process.stdout.write('0 0');
+      }
+    });
+  " 2>/dev/null || echo "0 0"
+}
+
+scan_count_api() {
+  read_scan_api | awk '{print $1}'
+}
+
+SCORES_BEFORE_API=0
+if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
+  SCORES_BEFORE_API="$(scan_count_api)"
 fi
 
 echo "==> Parando $SERVICE_NAME"
 systemctl stop "$SERVICE_NAME"
 
 if [[ -f "$DB" ]]; then
+  if command -v sqlite3 >/dev/null 2>&1; then
+    echo "==> WAL checkpoint"
+    sqlite3 "$DB" "PRAGMA wal_checkpoint(TRUNCATE);"
+  fi
   STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
   BACKUP="$BACKUP_DIR/aldeia-trader.db.$STAMP"
   echo "==> Backup $BACKUP"
-  cp -a "$DB" "$BACKUP"
+  if command -v sqlite3 >/dev/null 2>&1; then
+    sqlite3 "$DB" ".backup '$BACKUP'"
+  else
+    cp -a "$DB" "$BACKUP"
+    [[ -f data/aldeia-trader.db-wal ]] && cp -a data/aldeia-trader.db-wal "$BACKUP-wal" || true
+    [[ -f data/aldeia-trader.db-shm ]] && cp -a data/aldeia-trader.db-shm "$BACKUP-shm" || true
+  fi
   ls -1t "$BACKUP_DIR"/aldeia-trader.db.* 2>/dev/null | tail -n +"$((KEEP_BACKUPS + 1))" | xargs -r rm -f
 fi
-
-rm -f data/aldeia-trader.db-wal data/aldeia-trader.db-shm
 
 echo "==> git pull"
 git pull
@@ -61,16 +95,14 @@ if [[ "$HTTP" != "200" ]]; then
   exit 1
 fi
 
-SCORES_AFTER=0
-if command -v sqlite3 >/dev/null 2>&1 && [[ -f "$DB" ]]; then
-  SCORES_AFTER="$(sqlite3 "$DB" "SELECT COUNT(*) FROM alt_scores;" 2>/dev/null || echo 0)"
+read -r SCORES_AFTER_API VISIBLE_AFTER <<< "$(read_scan_api | awk '{print $1, $2}')"
+
+echo "==> Scan alt_scores (API): antes=$SCORES_BEFORE_API depois=$SCORES_AFTER_API visíveis=$VISIBLE_AFTER"
+if [[ "$SCORES_BEFORE_API" -gt 0 && "$SCORES_AFTER_API" -eq 0 ]]; then
+  echo "ERRO: alt_scores zerou após deploy. Restaure: cp $BACKUP_DIR/aldeia-trader.db.* $DB (com serviço parado)"
+  exit 1
 fi
 
-echo "==> Scan alt_scores: antes=$SCORES_BEFORE depois=$SCORES_AFTER"
-if [[ "$SCORES_BEFORE" -gt 0 && "$SCORES_AFTER" -eq 0 ]]; then
-  echo "AVISO: alt_scores zerou após deploy. Restaure o backup mais recente em $BACKUP_DIR se necessário."
-fi
-
-curl -s "$SCAN_META_URL" | head -c 400 || true
+curl -s "$SCAN_META_URL" | head -c 500 || true
 echo ""
 echo "Deploy concluído."
