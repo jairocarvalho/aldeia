@@ -60,6 +60,41 @@ export interface AppSettings {
   jitterSeconds: number;
   enemyGuildName: string;
   onlyEnemyList: boolean;
+  scanEnabled: boolean;
+  scanMinConfidence: number;
+}
+
+/** Preenche campos novos quando o servidor ainda não os envia. */
+export function normalizeAppSettings(partial: Partial<AppSettings>): AppSettings {
+  return {
+    soundEnabled: partial.soundEnabled !== false,
+    desktopNotifyEnabled: partial.desktopNotifyEnabled !== false,
+    pollIntervalSeconds: partial.pollIntervalSeconds ?? 75,
+    jitterSeconds: partial.jitterSeconds ?? 15,
+    enemyGuildName: partial.enemyGuildName ?? "Exercito Vermelho",
+    onlyEnemyList: partial.onlyEnemyList !== false,
+    scanEnabled: partial.scanEnabled !== false,
+    scanMinConfidence: partial.scanMinConfidence ?? 0,
+  };
+}
+
+export interface AltScanCandidate {
+  subjectName: string;
+  candidateName: string;
+  world: string;
+  incidentCount: number;
+  confidencePct: number;
+  bestLoginDeltaMs: number | null;
+  loginMatchCount: number;
+  lastEventAt: string | null;
+  profileUrl: string;
+}
+
+export interface ScanWatchlistEntry {
+  name: string;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export const TITLE_BAZAAR = "Aldeia Trade Bazaar";
@@ -129,6 +164,39 @@ export const api = {
     }),
   getMatches: () => request<{ matches: Match[] }>("/api/matches"),
   getEnemies: () => request<{ enemies: EnemyMember[] }>("/api/enemies"),
+  getScanAll: (world?: string) => {
+    const q = world ? `?world=${encodeURIComponent(world)}` : "";
+    return request<{
+      monitoredCount: number;
+      enemyRosterCount: number;
+      watchlistCount: number;
+      watchlist: ScanWatchlistEntry[];
+      results: AltScanCandidate[];
+    }>(`/api/scan${q}`);
+  },
+  createScanWatchlist: (body: { name: string; note?: string | null }) =>
+    request<{ entry: ScanWatchlistEntry }>("/api/scan/watchlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  updateScanWatchlist: (
+    name: string,
+    body: { newName?: string; note?: string | null },
+  ) =>
+    request<{ entry: ScanWatchlistEntry }>(
+      `/api/scan/watchlist/${encodeURIComponent(name)}`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    ),
+  deleteScanWatchlist: (name: string) =>
+    request<{ ok: boolean }>(
+      `/api/scan/watchlist/${encodeURIComponent(name)}`,
+      { method: "DELETE" },
+    ),
   getStatus: () =>
     request<{ status: PollStatus; settings: AppSettings }>("/api/status"),
   getImageLibraryStats: () =>

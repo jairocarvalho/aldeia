@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
+  normalizeAppSettings,
   type AppSettings,
   type Match,
   type PollStatus,
@@ -372,7 +373,283 @@ function MatchesTable({ matches }: { matches: Match[] }) {
   );
 }
 
-type TabId = "matches" | "enemies" | "rules" | "settings";
+function formatDeltaMs(ms: number | null): string {
+  if (ms == null) return "—";
+  if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
+  return `${Math.round(ms / 60_000)}min`;
+}
+
+function ScanWatchlistEditor({
+  watchlist,
+  onChange,
+  setError,
+}: {
+  watchlist: import("./api.js").ScanWatchlistEntry[];
+  onChange: () => void;
+  setError: (m: string | null) => void;
+}) {
+  const [newName, setNewName] = useState("");
+  const [newNote, setNewNote] = useState("");
+  const [editingName, setEditingName] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editNote, setEditNote] = useState("");
+
+  async function handleAdd(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await api.createScanWatchlist({
+        name: newName.trim(),
+        note: newNote.trim() || null,
+      });
+      setNewName("");
+      setNewNote("");
+      onChange();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao adicionar");
+    }
+  }
+
+  function startEdit(entry: import("./api.js").ScanWatchlistEntry) {
+    setEditingName(entry.name);
+    setEditName(entry.name);
+    setEditNote(entry.note ?? "");
+  }
+
+  async function saveEdit() {
+    if (!editingName) return;
+    setError(null);
+    try {
+      await api.updateScanWatchlist(editingName, {
+        newName:
+          editName.trim() !== editingName ? editName.trim() : undefined,
+        note: editNote.trim() || null,
+      });
+      setEditingName(null);
+      onChange();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao salvar");
+    }
+  }
+
+  async function remove(name: string) {
+    setError(null);
+    try {
+      await api.deleteScanWatchlist(name);
+      if (editingName === name) setEditingName(null);
+      onChange();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao remover");
+    }
+  }
+
+  return (
+  <section className="scan-watchlist">
+      <h3>Lista extra de monitoramento</h3>
+      <p className="muted small">
+        Personagens fora da enemy guild que também disparam correlação ao sair
+        do whoisonline. A enemy list inteira já é monitorada automaticamente.
+      </p>
+      <form className="scan-watchlist-form" onSubmit={handleAdd}>
+        <label>
+          Nome do char
+          <input
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="Ex.: Fulano"
+            required
+          />
+        </label>
+        <label>
+          Observação (opcional)
+          <input
+            value={newNote}
+            onChange={(e) => setNewNote(e.target.value)}
+            placeholder="Motivo / suspeita"
+          />
+        </label>
+        <button type="submit" disabled={!newName.trim()}>
+          Adicionar
+        </button>
+      </form>
+      {watchlist.length === 0 ? (
+        <p className="muted small">Nenhum personagem extra cadastrado.</p>
+      ) : (
+        <table className="table table-compact">
+          <thead>
+            <tr>
+              <th>Personagem</th>
+              <th>Observação</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {watchlist.map((entry) =>
+              editingName === entry.name ? (
+                <tr key={entry.name}>
+                  <td>
+                    <input
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      value={editNote}
+                      onChange={(e) => setEditNote(e.target.value)}
+                    />
+                  </td>
+                  <td className="scan-actions">
+                    <button type="button" onClick={() => void saveEdit()}>
+                      Salvar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => setEditingName(null)}
+                    >
+                      Cancelar
+                    </button>
+                  </td>
+                </tr>
+              ) : (
+                <tr key={entry.name}>
+                  <td>{entry.name}</td>
+                  <td className="muted small">{entry.note ?? "—"}</td>
+                  <td className="scan-actions">
+                    <button type="button" onClick={() => startEdit(entry)}>
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-danger-ghost"
+                      onClick={() => void remove(entry.name)}
+                    >
+                      Remover
+                    </button>
+                  </td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function ScanAltPanel({
+  enemies,
+  scanEnabled,
+  lastPollAt,
+  setError,
+}: {
+  enemies: EnemyMember[];
+  scanEnabled: boolean;
+  lastPollAt: string | null;
+  setError: (m: string | null) => void;
+}) {
+  const [rows, setRows] = useState<import("./api.js").AltScanCandidate[]>([]);
+  const [monitoredCount, setMonitoredCount] = useState(0);
+  const [enemyRosterCount, setEnemyRosterCount] = useState(0);
+  const [watchlist, setWatchlist] = useState<
+    import("./api.js").ScanWatchlistEntry[]
+  >([]);
+  const world = enemies[0]?.world;
+
+  const load = useCallback(() => {
+    if (!scanEnabled) return;
+    void api
+      .getScanAll(world)
+      .then((r) => {
+        setRows(r.results);
+        setMonitoredCount(r.monitoredCount);
+        setEnemyRosterCount(r.enemyRosterCount);
+        setWatchlist(r.watchlist);
+      })
+      .catch(() => {
+        setRows([]);
+        setMonitoredCount(enemies.length);
+        setEnemyRosterCount(enemies.length);
+        setWatchlist([]);
+      });
+  }, [scanEnabled, world, enemies.length]);
+
+  useEffect(() => {
+    load();
+  }, [load, lastPollAt]);
+
+  if (!scanEnabled) {
+    return (
+      <p className="muted small">
+        Scan desativado — ative em Configurações → “Ativar detecção por swap
+        whoisonline”.
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <ScanWatchlistEditor
+        watchlist={watchlist}
+        onChange={load}
+        setError={setError}
+      />
+      <h3 className="scan-results-title">Correlações detectadas</h3>
+      <p className="muted small">
+        Monitorando <strong>{monitoredCount}</strong> personagens (
+        {enemyRosterCount} da enemy list + {watchlist.length} extras) a cada
+        poll (~75s).
+      </p>
+      {rows.length === 0 ? (
+        <p className="muted">
+          Nenhum candidato correlacionado ainda — aguarde trocas de personagem
+          entre polls.
+        </p>
+      ) : (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Monitorado</th>
+              <th>Possível alt</th>
+              <th>Confiança</th>
+              <th>Eventos</th>
+              <th>Last login × saída</th>
+              <th>Último</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((c) => (
+              <tr key={`${c.subjectName}-${c.candidateName}`}>
+                <td>{c.subjectName}</td>
+                <td>
+                  <a href={c.profileUrl} target="_blank" rel="noreferrer">
+                    {c.candidateName}
+                  </a>
+                </td>
+                <td>{c.confidencePct}%</td>
+                <td>{c.incidentCount}</td>
+                <td>
+                  {c.loginMatchCount > 0
+                    ? `Sim (${formatDeltaMs(c.bestLoginDeltaMs)})`
+                    : c.bestLoginDeltaMs != null
+                      ? formatDeltaMs(c.bestLoginDeltaMs)
+                      : "Desconhecido"}
+                </td>
+                <td className="small muted">
+                  {c.lastEventAt ? formatWhen(c.lastEventAt) : "—"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+type TabId = "matches" | "enemies" | "scan" | "rules" | "settings";
+type EnemyOnlyView = "status" | "scan" | "settings";
 
 function AppTitle({ onlyEnemy }: { onlyEnemy: boolean }) {
   if (onlyEnemy) {
@@ -510,6 +787,36 @@ function AppSettingsPanel({
         Lista de membros, nível e presença online atualizados a cada poll.
       </p>
 
+      <h2>Scan (possíveis alts)</h2>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={settings.scanEnabled ?? true}
+          onChange={(e) =>
+            void api
+              .patchSettings({ scanEnabled: e.target.checked })
+              .then((s) => setSettings(s.settings))
+          }
+        />
+        <span>Ativar detecção por swap whoisonline</span>
+      </label>
+      <label>
+        Confiança mínima na UI (%)
+        <input
+          type="number"
+          min={0}
+          max={100}
+          value={settings.scanMinConfidence}
+          onChange={(e) =>
+            void api
+              .patchSettings({
+                scanMinConfidence: Number(e.target.value),
+              })
+              .then((s) => setSettings(s.settings))
+          }
+        />
+      </label>
+
       <h2>Polling</h2>
       <label>
         Intervalo base (segundos)
@@ -563,8 +870,10 @@ export function App() {
     lastUpdated: string | null;
   } | null>(null);
   const [syncingImages, setSyncingImages] = useState(false);
+  const [enemyOnlyView, setEnemyOnlyView] = useState<EnemyOnlyView>("status");
 
   const onlyEnemy = settings?.onlyEnemyList ?? true;
+  const scanEnabled = settings?.scanEnabled ?? true;
   const enemyOnlineCount = enemies.filter((e) => e.online).length;
   useDocumentTitle(onlyEnemy, matches, enemies);
 
@@ -602,10 +911,12 @@ export function App() {
   }, [onlyEnemy, refreshRules]);
 
   useEffect(() => {
-    void api.getSettings().then((s) => setSettings(s.settings));
+    void api
+      .getSettings()
+      .then((s) => setSettings(normalizeAppSettings(s.settings)));
     void api.getStatus().then((s) => {
       setStatus(s.status);
-      setSettings(s.settings);
+      setSettings(normalizeAppSettings(s.settings));
     });
     void api.getEnemies().then((e) => setEnemies(e.enemies));
 
@@ -619,7 +930,8 @@ export function App() {
           | { type: "enemyStatus"; enemies: EnemyMember[] };
         if (data.type === "matches") setMatches(data.matches);
         if (data.type === "status") setStatus(data.status);
-        if (data.type === "settings") setSettings(data.settings);
+        if (data.type === "settings")
+          setSettings(normalizeAppSettings(data.settings));
         if (data.type === "enemyStatus") setEnemies(data.enemies);
       } catch {
         /* heartbeat */
@@ -677,6 +989,7 @@ export function App() {
   const tabItems: { id: TabId; label: string }[] = [
     { id: "matches", label: "Matches ativos" },
     { id: "enemies", label: "Enemy Status" },
+    { id: "scan", label: "Scan (alts)" },
     { id: "rules", label: "Regras" },
     { id: "settings", label: "Configurações" },
   ];
@@ -695,28 +1008,48 @@ export function App() {
         )}
       </header>
 
-      {!onlyEnemy ? (
-      <nav className="tabs">
-        {tabItems.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            className={tab === id ? "tab active" : "tab"}
-            onClick={() => setTab(id)}
-          >
-            {label}
-            {id === "matches" && matches.length > 0 ? (
-              <span className="badge">{matches.length}</span>
-            ) : null}
-            {id === "enemies" && enemies.filter((e) => e.online).length > 0 ? (
-              <span className="badge">
-                {enemies.filter((e) => e.online).length}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </nav>
-      ) : null}
+      {onlyEnemy ? (
+        <nav className="tabs">
+          {(
+            [
+              ["status", "Enemy Status"],
+              ["scan", "Scan (alts)"],
+              ["settings", "Configurações"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={enemyOnlyView === id ? "tab active" : "tab"}
+              onClick={() => setEnemyOnlyView(id)}
+            >
+              {label}
+              {id === "status" && enemyOnlineCount > 0 ? (
+                <span className="badge">{enemyOnlineCount}</span>
+              ) : null}
+            </button>
+          ))}
+        </nav>
+      ) : (
+        <nav className="tabs">
+          {tabItems.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              className={tab === id ? "tab active" : "tab"}
+              onClick={() => setTab(id)}
+            >
+              {label}
+              {id === "matches" && matches.length > 0 ? (
+                <span className="badge">{matches.length}</span>
+              ) : null}
+              {id === "enemies" && enemyOnlineCount > 0 ? (
+                <span className="badge">{enemyOnlineCount}</span>
+              ) : null}
+            </button>
+          ))}
+        </nav>
+      )}
 
       {error ? <div className="alert alert-error">{error}</div> : null}
 
@@ -732,25 +1065,66 @@ export function App() {
         </section>
       )}
 
-      {(onlyEnemy || tab === "enemies") && (
-        <>
-          <section className="panel">
-            <h2>
-              Enemy Status
-              {settings?.enemyGuildName ? (
-                <span className="muted small">
-                  {" "}
-                  · {settings.enemyGuildName}
-                </span>
-              ) : null}
-            </h2>
-            <EnemyStatusTable
-              enemies={enemies}
-              guildName={settings?.enemyGuildName ?? ""}
-            />
-          </section>
-          {onlyEnemy ? settingsPanel : null}
-        </>
+      {onlyEnemy && enemyOnlyView === "status" && (
+        <section className="panel">
+          <h2>
+            Enemy Status
+            {settings?.enemyGuildName ? (
+              <span className="muted small">
+                {" "}
+                · {settings.enemyGuildName}
+              </span>
+            ) : null}
+          </h2>
+          <EnemyStatusTable
+            enemies={enemies}
+            guildName={settings?.enemyGuildName ?? ""}
+          />
+        </section>
+      )}
+
+      {onlyEnemy && enemyOnlyView === "scan" && (
+        <section className="panel">
+          <h2>Scan — possíveis alts</h2>
+          <ScanAltPanel
+            enemies={enemies}
+            scanEnabled={scanEnabled}
+            lastPollAt={status?.lastPollAt ?? null}
+            setError={setError}
+          />
+        </section>
+      )}
+
+      {onlyEnemy && enemyOnlyView === "settings" && settingsPanel}
+
+      {!onlyEnemy && tab === "enemies" && (
+        <section className="panel">
+          <h2>
+            Enemy Status
+            {settings?.enemyGuildName ? (
+              <span className="muted small">
+                {" "}
+                · {settings.enemyGuildName}
+              </span>
+            ) : null}
+          </h2>
+          <EnemyStatusTable
+            enemies={enemies}
+            guildName={settings?.enemyGuildName ?? ""}
+          />
+        </section>
+      )}
+
+      {!onlyEnemy && tab === "scan" && (
+        <section className="panel">
+          <h2>Scan — possíveis alts</h2>
+          <ScanAltPanel
+            enemies={enemies}
+            scanEnabled={scanEnabled}
+            lastPollAt={status?.lastPollAt ?? null}
+            setError={setError}
+          />
+        </section>
       )}
 
       {!onlyEnemy && tab === "rules" && (

@@ -13,6 +13,14 @@ import {
   getImageLibraryStats,
   syncImageLibrary,
   listEnemies,
+  getAltScores,
+  getAllAltScores,
+  getMonitoredScanSubjects,
+  listScanWatchlist,
+  createScanWatchlistEntry,
+  updateScanWatchlistEntry,
+  deleteScanWatchlistEntry,
+  getDb,
 } from "../db/index.js";
 import { bus, type SsePayload } from "../events.js";
 import { BAZAAR_TYPES } from "../bazaar/types.js";
@@ -81,6 +89,80 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/enemies", async () => ({
     enemies: listEnemies(),
   }));
+
+  app.get("/api/scan/watchlist", async () => ({
+    watchlist: listScanWatchlist(getDb()),
+    enemyRosterCount: listEnemies().length,
+  }));
+
+  app.post<{ Body: { name?: string; note?: string | null } }>(
+    "/api/scan/watchlist",
+    async (req, reply) => {
+      try {
+        const entry = createScanWatchlistEntry(
+          getDb(),
+          req.body?.name ?? "",
+          req.body?.note ?? null,
+        );
+        return reply.status(201).send({ entry });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return reply.status(400).send({ error: message });
+      }
+    },
+  );
+
+  app.put<{
+    Params: { name: string };
+    Body: { newName?: string; note?: string | null };
+  }>("/api/scan/watchlist/:name", async (req, reply) => {
+    try {
+      const entry = updateScanWatchlistEntry(getDb(), req.params.name, {
+        newName: req.body?.newName,
+        note: req.body?.note,
+      });
+      return { entry };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return reply.status(400).send({ error: message });
+    }
+  });
+
+  app.delete<{ Params: { name: string } }>(
+    "/api/scan/watchlist/:name",
+    async (req, reply) => {
+      const ok = deleteScanWatchlistEntry(getDb(), req.params.name);
+      if (!ok) {
+        return reply.status(404).send({ error: "Não encontrado" });
+      }
+      return { ok: true };
+    },
+  );
+
+  app.get<{ Querystring: { world?: string } }>("/api/scan", async (req) => {
+    const enemies = listEnemies();
+    const world =
+      req.query.world?.trim() || enemies[0]?.world || undefined;
+    const watchlist = listScanWatchlist(getDb());
+    return {
+      monitoredCount: getMonitoredScanSubjects().length,
+      enemyRosterCount: enemies.length,
+      watchlistCount: watchlist.length,
+      watchlist,
+      results: getAllAltScores(world),
+    };
+  });
+
+  app.get<{ Params: { name: string }; Querystring: { world?: string } }>(
+    "/api/scan/:name",
+    async (req) => {
+      const world = req.query.world?.trim() || undefined;
+      return {
+        subject: req.params.name,
+        candidates: getAltScores(req.params.name, world),
+      };
+    },
+  );
 
   app.get("/api/status", async () => ({
     status: getPollStatus(),

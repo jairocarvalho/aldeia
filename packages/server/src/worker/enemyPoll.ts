@@ -1,10 +1,12 @@
 import { fetchEnemySnapshot } from "../enemy/fetch.js";
 import { AldeiaFetchError } from "../http/aldeiaFetch.js";
 import {
+  getDb,
   getSettings,
   listEnemies,
   syncEnemiesFromPoll,
 } from "../db/index.js";
+import { processScanPoll } from "../scan/processScanPoll.js";
 import { notifyEnemyLevelUp, notifyEnemyOnline } from "../alerts/desktop.js";
 import { emitEnemyStatus } from "../events.js";
 
@@ -24,6 +26,18 @@ export async function runEnemyPollCycle(): Promise<void> {
     powergamers,
     world,
   );
+
+  if (settings.scanEnabled) {
+    processScanPoll(getDb(), {
+      world,
+      observedAt: new Date().toISOString(),
+      roster: members,
+      onlinePlayers,
+      pollIntervalMs: settings.pollIntervalSeconds * 1000,
+      enqueueProfiles: true,
+    });
+  }
+
   const enemies = listEnemies();
   emitEnemyStatus(enemies);
 

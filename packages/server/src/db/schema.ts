@@ -79,6 +79,8 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   jitterSeconds: "15",
   enemyGuildName: "Exercito Vermelho",
   onlyEnemyList: "true",
+  scanEnabled: "true",
+  scanMinConfidence: "0",
 };
 
 export const LEVEL_UP_BADGE_MS = 12 * 60 * 60 * 1000;

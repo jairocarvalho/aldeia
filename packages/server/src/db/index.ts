@@ -19,6 +19,21 @@ import {
   runEnemyMemberMigrations,
   type EnemyPollAlerts,
 } from "./enemyMembers.js";
+import {
+  listAllAltScores,
+  listAltScoresForSubject,
+  runScanMigrations,
+} from "./scan.js";
+import {
+  createScanWatchlistEntry,
+  deleteScanWatchlistEntry,
+  listScanWatchlist,
+  listScanWatchlistNames,
+  mergeMonitoredSubjectNames,
+  runScanWatchlistMigrations,
+  updateScanWatchlistEntry,
+  type ScanWatchlistEntry,
+} from "./scanWatchlist.js";
 import type {
   EnemyMember,
   GuildMemberRow,
@@ -75,6 +90,8 @@ export function openDatabase(): Database.Database {
   db.exec(migrations);
   runItemImageMigrations(db);
   runEnemyMemberMigrations(db);
+  runScanMigrations(db);
+  runScanWatchlistMigrations(db);
 
   const insertSetting = db.prepare(
     "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
@@ -209,7 +226,12 @@ export interface AppSettings {
   jitterSeconds: number;
   enemyGuildName: string;
   onlyEnemyList: boolean;
+  scanEnabled: boolean;
+  scanMinConfidence: number;
 }
+
+export { listAltScoresForSubject };
+export type { AltScoreRow } from "./scan.js";
 
 export { listEnemyMembers, applyEnemyPollSnapshot };
 export type { EnemyMember, EnemyPollAlerts };
@@ -226,6 +248,8 @@ export function getSettings(): AppSettings {
     jitterSeconds: parseInt(map.jitterSeconds ?? "15", 10),
     enemyGuildName: map.enemyGuildName ?? "Exercito Vermelho",
     onlyEnemyList: map.onlyEnemyList !== "false",
+    scanEnabled: map.scanEnabled !== "false",
+    scanMinConfidence: parseInt(map.scanMinConfidence ?? "0", 10),
   };
 }
 
@@ -256,8 +280,52 @@ export function patchSettings(
   if (partial.onlyEnemyList !== undefined) {
     upsert.run("onlyEnemyList", partial.onlyEnemyList ? "true" : "false");
   }
+  if (partial.scanEnabled !== undefined) {
+    upsert.run("scanEnabled", partial.scanEnabled ? "true" : "false");
+  }
+  if (partial.scanMinConfidence !== undefined) {
+    upsert.run("scanMinConfidence", String(partial.scanMinConfidence));
+  }
   return getSettings();
 }
+
+export function getAltScores(
+  subjectName: string,
+  world?: string,
+): ReturnType<typeof listAltScoresForSubject> {
+  const settings = getSettings();
+  return listAltScoresForSubject(
+    db,
+    subjectName,
+    world,
+    settings.scanMinConfidence,
+  );
+}
+
+export function getMonitoredScanSubjects(): string[] {
+  const roster = listEnemyMembers(db).map((m) => m.name);
+  const watchlist = listScanWatchlistNames(db);
+  return mergeMonitoredSubjectNames(roster, watchlist);
+}
+
+export function getAllAltScores(world?: string): ReturnType<typeof listAllAltScores> {
+  const settings = getSettings();
+  const subjects = getMonitoredScanSubjects();
+  return listAllAltScores(
+    db,
+    settings.scanMinConfidence,
+    world,
+    subjects,
+  );
+}
+
+export {
+  listScanWatchlist,
+  createScanWatchlistEntry,
+  updateScanWatchlistEntry,
+  deleteScanWatchlistEntry,
+};
+export type { ScanWatchlistEntry };
 
 export function listEnemies(): EnemyMember[] {
   return listEnemyMembers(db);

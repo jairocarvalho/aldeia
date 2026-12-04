@@ -10,6 +10,7 @@ import {
 } from "./db/index.js";
 import { registerApiRoutes } from "./api/routes.js";
 import { startPoller } from "./worker/poller.js";
+import { startScanProfileQueue } from "./scan/profileQueue.js";
 
 const PORT = parseInt(process.env.PORT ?? "3847", 10);
 const HOST = process.env.HOST ?? "127.0.0.1";
@@ -45,6 +46,7 @@ async function main(): Promise<void> {
 
   await app.listen({ port: PORT, host: HOST });
   startPoller();
+  startScanProfileQueue();
   console.log(`API em http://${HOST}:${PORT}`);
 
   const lib = getImageLibraryStats();

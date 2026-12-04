@@ -339,6 +339,79 @@ button.danger {
   align-items: center;
 }
 
+.scan-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.scan-toolbar label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.scan-toolbar select {
+  min-width: 12rem;
+}
+
+.scan-watchlist {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border, #333);
+}
+
+.scan-watchlist-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: flex-end;
+  margin-bottom: 1rem;
+}
+
+.scan-watchlist-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.scan-watchlist-form input {
+  min-width: 10rem;
+}
+
+.scan-results-title {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.scan-actions {
+  white-space: nowrap;
+}
+
+.scan-actions button {
+  margin-right: 0.35rem;
+}
+
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--border, #444);
+}
+
+.btn-danger-ghost {
+  background: transparent;
+  border: 1px solid #a44;
+  color: #f88;
+}
+
+.table-compact td,
+.table-compact th {
+  padding: 0.35rem 0.5rem;
+}
+
 .pill-hunting {
   background: rgba(230, 180, 60, 0.18);
   color: #e8c55a;

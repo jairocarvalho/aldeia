@@ -24,7 +24,31 @@ function cookieHeader(): string | undefined {
   return raw || undefined;
 }
 
+const MIN_FETCH_GAP_MS = 2_500;
+let fetchChain: Promise<unknown> = Promise.resolve();
+let lastFetchFinishedAt = 0;
+
+function scheduleFetch<T>(fn: () => Promise<T>): Promise<T> {
+  const run = async (): Promise<T> => {
+    const wait =
+      lastFetchFinishedAt + MIN_FETCH_GAP_MS - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    try {
+      return await fn();
+    } finally {
+      lastFetchFinishedAt = Date.now();
+    }
+  };
+  const p = fetchChain.then(run, run) as Promise<T>;
+  fetchChain = p.then(
+    () => undefined,
+    () => undefined,
+  );
+  return p;
+}
+
 export async function fetchAldeiaPage(url: string | URL): Promise<string> {
+  return scheduleFetch(async () => {
   const target = typeof url === "string" ? url : url.toString();
   const headers = { ...DEFAULT_HEADERS };
   const cookie = cookieHeader();
@@ -49,4 +73,5 @@ export async function fetchAldeiaPage(url: string | URL): Promise<string> {
     );
   }
   return text;
+  });
 }

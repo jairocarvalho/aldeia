@@ -56,11 +56,9 @@ export async function fetchAllPowergamers(): Promise<PowerGamerRow[]> {
 export async function fetchEnemySnapshot(
   guildName: string,
 ): Promise<EnemyFetchResult> {
-  const [guildHtml, whoHtml, powergamers] = await Promise.all([
-    fetchAldeiaPage(guildPageUrl(guildName)),
-    fetchAldeiaPage(WHO_IS_ONLINE_URL),
-    fetchAllPowergamers(),
-  ]);
+  const guildHtml = await fetchAldeiaPage(guildPageUrl(guildName));
+  const whoHtml = await fetchAldeiaPage(WHO_IS_ONLINE_URL);
+  const powergamers = await fetchAllPowergamers();
 
   const world = parseGuildWorld(guildHtml);
   if (!world) {
