@@ -86,13 +86,41 @@ export function saveStoredEnemyLogs(entries: EnemyLogEntry[]): void {
   }
 }
 
+/** Chave lógica do evento (mesmo segundo + personagem + ação). */
+export function logDedupeKey(entry: EnemyLogEntry): string {
+  const atMs = Date.parse(entry.at);
+  const sec = Number.isFinite(atMs) ? Math.floor(atMs / 1000) : 0;
+  const who = entry.character.trim().toLowerCase();
+  const victim = (entry.victimName ?? "").trim().toLowerCase();
+  return `${sec}|${who}|${entry.action}|${victim}`;
+}
+
+function preferOverDuplicate(a: EnemyLogEntry, b: EnemyLogEntry): boolean {
+  const aServer = a.id.startsWith("server-");
+  const bServer = b.id.startsWith("server-");
+  if (aServer !== bServer) return aServer;
+  return Date.parse(a.at) >= Date.parse(b.at);
+}
+
 export function mergeEnemyLogs(
   existing: EnemyLogEntry[],
   incoming: EnemyLogEntry[],
 ): EnemyLogEntry[] {
   if (incoming.length === 0) return existing;
-  const merged = [...incoming, ...existing];
-  return merged.slice(0, LOG_MAX);
+  const byKey = new Map<string, EnemyLogEntry>();
+  for (const e of existing) {
+    byKey.set(logDedupeKey(e), e);
+  }
+  for (const e of incoming) {
+    const key = logDedupeKey(e);
+    const prev = byKey.get(key);
+    if (!prev || preferOverDuplicate(e, prev)) {
+      byKey.set(key, e);
+    }
+  }
+  return [...byKey.values()]
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, LOG_MAX);
 }
 
 export function serverAlertLogToEntry(log: {
@@ -125,19 +153,20 @@ export function mergeLogLists(
   session: EnemyLogEntry[],
   server: EnemyLogEntry[],
 ): EnemyLogEntry[] {
-  const seen = new Set<string>();
-  const merged: EnemyLogEntry[] = [];
-  const all = [...session, ...server].sort(
+  const byKey = new Map<string, EnemyLogEntry>();
+  const ordered = [...server, ...session].sort(
     (a, b) => Date.parse(b.at) - Date.parse(a.at),
   );
-  for (const e of all) {
-    const key = `${e.at}|${e.character}|${e.action}|${e.victimName ?? ""}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    merged.push(e);
-    if (merged.length >= LOG_MAX) break;
+  for (const e of ordered) {
+    const key = logDedupeKey(e);
+    const prev = byKey.get(key);
+    if (!prev || preferOverDuplicate(e, prev)) {
+      byKey.set(key, e);
+    }
   }
-  return merged;
+  return [...byKey.values()]
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, LOG_MAX);
 }
 
 export { makeLogEntry, LOG_MAX };

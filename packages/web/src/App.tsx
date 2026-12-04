@@ -25,6 +25,7 @@ import {
   loadStoredEnemyLogs,
   mergeEnemyLogs,
   mergeLogLists,
+  logDedupeKey,
   saveStoredEnemyLogs,
   serverAlertLogToEntry,
   enemyProfileUrl,
@@ -238,7 +239,7 @@ function EnemyLogsPanel({
       ) : (
         <ul className="enemy-logs">
           {displayLogs.map((entry) => (
-            <EnemyLogRow key={entry.id} entry={entry} />
+            <EnemyLogRow key={logDedupeKey(entry)} entry={entry} />
           ))}
         </ul>
       )}
