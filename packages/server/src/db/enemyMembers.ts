@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { LEVEL_UP_BADGE_MS } from "./schema.js";
+import { HUNTING_BADGE_MS, LEVEL_UP_BADGE_MS } from "./schema.js";
 import type {
   EnemyMember,
   GuildMemberRow,
@@ -18,6 +18,9 @@ export function runEnemyMemberMigrations(database: Database.Database): void {
   }
   if (!cols.some((c) => c.name === "gained_today")) {
     database.exec("ALTER TABLE enemy_members ADD COLUMN gained_today INTEGER");
+  }
+  if (!cols.some((c) => c.name === "hunting_since")) {
+    database.exec("ALTER TABLE enemy_members ADD COLUMN hunting_since TEXT");
   }
 }
 
@@ -43,6 +46,7 @@ function rowToEnemy(row: Record<string, unknown>): EnemyMember {
     online: Boolean(row.online),
     hunting: Boolean(row.hunting),
     gainedToday: (row.gained_today as number | null) ?? null,
+    huntingSince: (row.hunting_since as string | null) ?? null,
     leveledUpAt: (row.leveled_up_at as string | null) ?? null,
     profileUrl: row.profile_url as string,
     updatedAt: row.updated_at as string,
@@ -71,18 +75,80 @@ export function isLevelUpBadgeActive(m: EnemyMember, now = Date.now()): boolean 
   return now - Date.parse(m.leveledUpAt) < LEVEL_UP_BADGE_MS;
 }
 
-/** Caçando: online e gained today subiu desde o último poll. */
-export function shouldShowHuntingBadge(
-  online: boolean,
-  previousGainedToday: number | null | undefined,
-  currentGainedToday: number | null | undefined,
+export interface HuntingStateInput {
+  online: boolean;
+  previousGainedToday: number | null | undefined;
+  currentGainedToday: number | null | undefined;
+  huntingSince: string | null | undefined;
+  now?: number;
+}
+
+/**
+ * Caçando: online, no ranking, gained subiu vs baseline — badge por HUNTING_BADGE_MS.
+ * Se o gained ficar igual nos polls seguintes, mantém até expirar a janela.
+ * Offline congela baseline; não segue powergamers.
+ */
+export function resolveHuntingState(input: HuntingStateInput): {
+  hunting: boolean;
+  gainedToday: number | null;
+  huntingSince: string | null;
+} {
+  const now = input.now ?? Date.now();
+  const {
+    online,
+    previousGainedToday: prevGained,
+    currentGainedToday: currentGained,
+  } = input;
+  let huntingSince = input.huntingSince ?? null;
+
+  if (!online) {
+    return {
+      hunting: false,
+      gainedToday: prevGained ?? null,
+      huntingSince: null,
+    };
+  }
+
+  if (currentGained == null) {
+    return {
+      hunting: false,
+      gainedToday: prevGained ?? null,
+      huntingSince: null,
+    };
+  }
+
+  const gainedToday = currentGained;
+  const gainedIncreased =
+    prevGained != null && currentGained > prevGained;
+  const gainedDropped =
+    prevGained != null && currentGained < prevGained;
+
+  if (gainedDropped) {
+    huntingSince = null;
+  } else if (gainedIncreased) {
+    huntingSince = new Date(now).toISOString();
+  }
+
+  if (
+    huntingSince != null &&
+    now - Date.parse(huntingSince) >= HUNTING_BADGE_MS
+  ) {
+    huntingSince = null;
+  }
+
+  const hunting =
+    huntingSince != null &&
+    now - Date.parse(huntingSince) < HUNTING_BADGE_MS;
+
+  return { hunting, gainedToday, huntingSince };
+}
+
+export function isHuntingBadgeActive(
+  huntingSince: string | null | undefined,
+  now = Date.now(),
 ): boolean {
-  return (
-    online &&
-    currentGainedToday != null &&
-    previousGainedToday != null &&
-    currentGainedToday > previousGainedToday
-  );
+  if (!huntingSince) return false;
+  return now - Date.parse(huntingSince) < HUNTING_BADGE_MS;
 }
 
 export interface EnemyPollAlerts {
@@ -121,8 +187,8 @@ export function applyEnemyPollSnapshot(
   const upsert = db.prepare(
     `INSERT INTO enemy_members (
       name, rank, title, vocation, world, level, previous_level,
-      online, hunting, gained_today, leveled_up_at, profile_url, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      online, hunting, gained_today, hunting_since, leveled_up_at, profile_url, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     ON CONFLICT(name) DO UPDATE SET
       rank = excluded.rank,
       title = excluded.title,
@@ -133,6 +199,7 @@ export function applyEnemyPollSnapshot(
       online = excluded.online,
       hunting = excluded.hunting,
       gained_today = excluded.gained_today,
+      hunting_since = excluded.hunting_since,
       leveled_up_at = excluded.leveled_up_at,
       profile_url = excluded.profile_url,
       updated_at = datetime('now')`,
@@ -174,10 +241,14 @@ export function applyEnemyPollSnapshot(
 
       const wasOnline = prev?.online ?? false;
       const powerHit = powerByName.get(normalizeCharacterName(m.name));
-      const prevGained = prev?.gainedToday ?? null;
       const currentGained = powerHit?.gainedToday ?? null;
-      const gainedToday = currentGained ?? prevGained;
-      const hunting = shouldShowHuntingBadge(online, prevGained, currentGained);
+      const { hunting, gainedToday, huntingSince } = resolveHuntingState({
+        online,
+        previousGainedToday: prev?.gainedToday,
+        currentGainedToday: currentGained,
+        huntingSince: prev?.huntingSince,
+        now,
+      });
       const member: EnemyMember = {
         name: m.name,
         rank: m.rank,
@@ -189,6 +260,7 @@ export function applyEnemyPollSnapshot(
         online,
         hunting,
         gainedToday,
+        huntingSince,
         leveledUpAt,
         profileUrl: profileUrl(m.name),
         updatedAt: new Date().toISOString(),
@@ -205,6 +277,7 @@ export function applyEnemyPollSnapshot(
         member.online ? 1 : 0,
         member.hunting ? 1 : 0,
         member.gainedToday,
+        member.huntingSince,
         member.leveledUpAt,
         member.profileUrl,
       );

@@ -32,6 +32,7 @@ export interface EnemyMember {
   online: boolean;
   hunting: boolean;
   gainedToday: number | null;
+  huntingSince: string | null;
   leveledUpAt: string | null;
   profileUrl: string;
   updatedAt: string;

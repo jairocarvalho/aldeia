@@ -82,3 +82,4 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
 };
 
 export const LEVEL_UP_BADGE_MS = 12 * 60 * 60 * 1000;
+export const HUNTING_BADGE_MS = 10 * 60 * 1000;
