@@ -7,6 +7,10 @@ import {
   saveProfileCache,
 } from "../db/scan.js";
 import {
+  applyServerProfileEnrichment,
+  claimNextServerProfileJob,
+} from "../db/serverScan.js";
+import {
   characterProfileUrl,
   parseLastLoginFromProfileHtml,
 } from "./parseCharacterProfile.js";
@@ -17,32 +21,52 @@ const PROFILE_CACHE_MS = 12 * 60 * 60 * 1000;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let running = false;
 
-async function processOneJob(): Promise<void> {
-  const db = getDb();
-  const job = claimNextProfileJob(db);
-  if (!job) return;
-
+async function enrichCandidate(
+  db: ReturnType<typeof getDb>,
+  candidateName: string,
+  subjectExitAt: string,
+  apply: (lastLogin: string | null) => void,
+): Promise<void> {
   let lastLogin: string | null = null;
-  const cached = getCachedProfile(db, job.candidateName, PROFILE_CACHE_MS);
+  const cached = getCachedProfile(db, candidateName, PROFILE_CACHE_MS);
   if (cached) {
     lastLogin = cached.lastLoginAt;
   } else {
     try {
-      const html = await fetchAldeiaPage(
-        characterProfileUrl(job.candidateName),
-      );
+      const html = await fetchAldeiaPage(characterProfileUrl(candidateName));
       lastLogin = parseLastLoginFromProfileHtml(html);
-      saveProfileCache(db, job.candidateName, lastLogin);
+      saveProfileCache(db, candidateName, lastLogin);
     } catch {
       /* evento permanece só com diff whoisonline */
     }
   }
+  apply(lastLogin);
+}
 
-  applyProfileEnrichment(
+async function processOneJob(): Promise<void> {
+  const db = getDb();
+  const job = claimNextProfileJob(db);
+  if (job) {
+    await enrichCandidate(db, job.candidateName, job.subjectExitAt, (lastLogin) =>
+      applyProfileEnrichment(db, job.eventId, lastLogin, job.subjectExitAt),
+    );
+    return;
+  }
+
+  const serverJob = claimNextServerProfileJob(db);
+  if (!serverJob) return;
+
+  await enrichCandidate(
     db,
-    job.eventId,
-    lastLogin,
-    job.subjectExitAt,
+    serverJob.candidateName,
+    serverJob.subjectExitAt,
+    (lastLogin) =>
+      applyServerProfileEnrichment(
+        db,
+        serverJob.eventId,
+        lastLogin,
+        serverJob.subjectExitAt,
+      ),
   );
 }
 

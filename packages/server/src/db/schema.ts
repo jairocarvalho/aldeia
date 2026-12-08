@@ -80,6 +80,7 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   enemyGuildName: "Exercito Vermelho",
   onlyEnemyList: "true",
   scanEnabled: "true",
+  serverScanEnabled: "true",
   scanMinConfidence: "0",
   logHuntingEnabled: "false",
   scanPollIntervalSeconds: "37",

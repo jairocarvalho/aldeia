@@ -32,6 +32,31 @@ export interface DeathRow {
   killerProfileUrl: string | null;
 }
 
+export interface ServerOnlinePlayer {
+  name: string;
+  vocation: string;
+  world: string;
+  level: number;
+  previousLevel: number | null;
+  online: boolean;
+  hunting: boolean;
+  gainedToday: number | null;
+  huntingSince: string | null;
+  leveledUpAt: string | null;
+  diedAt: string | null;
+  levelBeforeDeath: number | null;
+  profileUrl: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  updatedAt: string;
+}
+
+export interface ServerHuntingStats {
+  online: number;
+  hunting: number;
+  unique: number;
+}
+
 export interface EnemyMember {
   name: string;
   rank: string;

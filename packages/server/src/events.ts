@@ -1,8 +1,13 @@
 import { EventEmitter } from "node:events";
 import type { MatchResult } from "./rules/types.js";
 import type { PollStatus } from "./db/index.js";
-import type { AppSettings, ScanPollStatus } from "./db/index.js";
+import type {
+  AppSettings,
+  ScanPollStatus,
+  ServerScanPollStatus,
+} from "./db/index.js";
 import type { EnemyMember } from "./enemy/types.js";
+import type { ServerHuntingPayload } from "./db/serverHunting.js";
 import type { EnemyPzlockEntry } from "./db/enemyPzlock.js";
 
 export type SsePayload =
@@ -12,6 +17,8 @@ export type SsePayload =
   | { type: "enemyStatus"; enemies: EnemyMember[] }
   | { type: "enemyPzlock"; pzlocks: EnemyPzlockEntry[] }
   | { type: "scanStatus"; scanStatus: ScanPollStatus }
+  | { type: "serverScanStatus"; serverScanStatus: ServerScanPollStatus }
+  | { type: "serverHunting"; serverHunting: ServerHuntingPayload }
   | { type: "heartbeat"; at: string };
 
 export const bus = new EventEmitter();
@@ -43,9 +50,25 @@ export function emitScanStatus(scanStatus: ScanPollStatus): void {
   } satisfies SsePayload);
 }
 
+export function emitServerScanStatus(
+  serverScanStatus: ServerScanPollStatus,
+): void {
+  bus.emit("broadcast", {
+    type: "serverScanStatus",
+    serverScanStatus,
+  } satisfies SsePayload);
+}
+
 export function emitEnemyPzlock(pzlocks: EnemyPzlockEntry[]): void {
   bus.emit("broadcast", {
     type: "enemyPzlock",
     pzlocks,
+  } satisfies SsePayload);
+}
+
+export function emitServerHunting(serverHunting: ServerHuntingPayload): void {
+  bus.emit("broadcast", {
+    type: "serverHunting",
+    serverHunting,
   } satisfies SsePayload);
 }

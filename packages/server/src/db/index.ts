@@ -24,6 +24,23 @@ import {
   type EnemyPollAlerts,
 } from "./enemyMembers.js";
 import {
+  applyServerHuntingPoll,
+  getServerHuntingPayload,
+  listServerOnlinePlayers,
+  runServerHuntingMigrations,
+  type ServerHuntingPayload,
+} from "./serverHunting.js";
+import {
+  getServerScanApiPayload,
+  getServerScanPersistenceStats,
+  getServerScanPollStatus,
+  listServerScanSubjectNames,
+  runServerScanMigrations,
+  updateServerScanPollStatus,
+  type ServerScanPollStatus,
+  type ServerScanPersistenceStats,
+} from "./serverScan.js";
+import {
   listActiveEnemyPzlocks,
   processEnemyPzlockFromDeaths,
   runEnemyPzlockMigrations,
@@ -116,6 +133,8 @@ export function openDatabase(): Database.Database {
   db.exec(migrations);
   runItemImageMigrations(db);
   runEnemyMemberMigrations(db);
+  runServerHuntingMigrations(db);
+  runServerScanMigrations(db);
   runEnemyPzlockMigrations(db);
   runEnemyAlertLogMigrations(db);
   runScanMigrations(db);
@@ -269,6 +288,7 @@ export interface AppSettings {
   enemyGuildName: string;
   onlyEnemyList: boolean;
   scanEnabled: boolean;
+  serverScanEnabled: boolean;
   scanMinConfidence: number;
   logHuntingEnabled: boolean;
   scanPollIntervalSeconds: number;
@@ -294,6 +314,7 @@ export function getSettings(): AppSettings {
     enemyGuildName: map.enemyGuildName ?? "Exercito Vermelho",
     onlyEnemyList: map.onlyEnemyList !== "false",
     scanEnabled: map.scanEnabled !== "false",
+    serverScanEnabled: map.serverScanEnabled !== "false",
     scanMinConfidence: parseInt(map.scanMinConfidence ?? "0", 10),
     logHuntingEnabled: map.logHuntingEnabled === "true",
     scanPollIntervalSeconds: parseInt(map.scanPollIntervalSeconds ?? "37", 10),
@@ -330,6 +351,12 @@ export function patchSettings(
   }
   if (partial.scanEnabled !== undefined) {
     upsert.run("scanEnabled", partial.scanEnabled ? "true" : "false");
+  }
+  if (partial.serverScanEnabled !== undefined) {
+    upsert.run(
+      "serverScanEnabled",
+      partial.serverScanEnabled ? "true" : "false",
+    );
   }
   if (partial.scanMinConfidence !== undefined) {
     upsert.run("scanMinConfidence", String(partial.scanMinConfidence));
@@ -482,6 +509,49 @@ export function getScanStatus(): ScanPollStatus {
   return getScanPollStatus(db);
 }
 
+export function getServerScanStatus(): ServerScanPollStatus {
+  return getServerScanPollStatus(db);
+}
+
+export type { ServerScanPollStatus };
+
+export function getServerScanStats(): ServerScanPersistenceStats & {
+  dbPath: string;
+} {
+  return {
+    ...getServerScanPersistenceStats(db),
+    dbPath: dbPath,
+  };
+}
+
+export function buildServerScanHttpPayload(options: {
+  queryWorld?: string;
+  includeStored?: boolean;
+}) {
+  const settings = getSettings();
+  const persistence = getServerScanPersistenceStats(db);
+  const scan = getServerScanApiPayload(db, {
+    queryWorld: options.queryWorld,
+    includeStored: options.includeStored,
+    minConfidence: settings.scanMinConfidence,
+  });
+  return {
+    monitoredCount: listServerScanSubjectNames(db).length,
+    canonicalWorld: scan.canonicalWorld,
+    scanMinConfidence: scan.scanMinConfidence,
+    filterStats: scan.filterStats,
+    results: scan.results,
+    historicalResults: scan.historicalResults,
+    persistence: {
+      altScoresCount: persistence.altScoresCount,
+      swapEventsCount: persistence.swapEventsCount,
+      subjectsCount: persistence.subjectsCount,
+      worldSnapshots: persistence.worldSnapshots,
+      dbPath,
+    },
+  };
+}
+
 export type { ScanPollStatus };
 
 export {
@@ -522,6 +592,21 @@ export function syncEnemiesFromPoll(
     world,
   );
 }
+
+export function syncServerHuntingFromPoll(
+  onlinePlayers: OnlinePlayerRow[],
+  powergamers: PowerGamerRow[],
+): void {
+  applyServerHuntingPoll(db, onlinePlayers, powergamers);
+}
+
+export function getServerHunting(): ServerHuntingPayload {
+  return getServerHuntingPayload(db);
+}
+
+export { listServerOnlinePlayers };
+export type { ServerHuntingPayload };
+export type { ServerHuntingStats, ServerOnlinePlayer } from "../enemy/types.js";
 
 export function replaceCurrentMatches(matches: MatchResult[]): void {
   const del = db.prepare("DELETE FROM current_matches");

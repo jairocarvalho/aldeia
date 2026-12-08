@@ -61,6 +61,7 @@ export interface AppSettings {
   enemyGuildName: string;
   onlyEnemyList: boolean;
   scanEnabled: boolean;
+  serverScanEnabled: boolean;
   scanMinConfidence: number;
   logHuntingEnabled: boolean;
   scanPollIntervalSeconds: number;
@@ -85,6 +86,7 @@ export function normalizeAppSettings(partial: Partial<AppSettings>): AppSettings
     enemyGuildName: partial.enemyGuildName ?? "Exercito Vermelho",
     onlyEnemyList: partial.onlyEnemyList !== false,
     scanEnabled: partial.scanEnabled !== false,
+    serverScanEnabled: partial.serverScanEnabled !== false,
     scanMinConfidence: partial.scanMinConfidence ?? 0,
     logHuntingEnabled: partial.logHuntingEnabled === true,
     scanPollIntervalSeconds: partial.scanPollIntervalSeconds ?? 37,
@@ -122,6 +124,31 @@ export interface ScanWatchlistEntry {
 
 export const TITLE_BAZAAR = "Aldeia Trade Bazaar";
 export const TITLE_ENEMY_ONLY = "A Firma Enemy list";
+
+export interface ServerOnlinePlayer {
+  name: string;
+  vocation: string;
+  world: string;
+  level: number;
+  previousLevel: number | null;
+  online: boolean;
+  hunting: boolean;
+  gainedToday: number | null;
+  huntingSince: string | null;
+  leveledUpAt: string | null;
+  diedAt: string | null;
+  levelBeforeDeath: number | null;
+  profileUrl: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  updatedAt: string;
+}
+
+export interface ServerHuntingStats {
+  online: number;
+  hunting: number;
+  unique: number;
+}
 
 export interface EnemyMember {
   name: string;
@@ -215,6 +242,10 @@ export const api = {
     }),
   getMatches: () => request<{ matches: Match[] }>("/api/matches"),
   getEnemies: () => request<{ enemies: EnemyMember[] }>("/api/enemies"),
+  getServerHunting: () =>
+    request<{ players: ServerOnlinePlayer[]; stats: ServerHuntingStats }>(
+      "/api/server-hunting",
+    ),
   getEnemyPzlocks: () =>
     request<{ pzlocks: EnemyPzlockEntry[] }>("/api/enemies/pzlock"),
   getEnemyServerLogs: (limit = 200) =>
@@ -244,6 +275,30 @@ export const api = {
       };
     }>(`/api/scan${q}`);
   },
+  getServerScanAll: (options?: {
+    includeStored?: boolean;
+    world?: string;
+  }) => {
+    const params = new URLSearchParams();
+    if (options?.includeStored) params.set("includeStored", "1");
+    if (options?.world?.trim()) params.set("world", options.world.trim());
+    const q = params.toString() ? `?${params.toString()}` : "";
+    return request<{
+      monitoredCount: number;
+      canonicalWorld: string | null;
+      scanMinConfidence: number;
+      filterStats: ScanFilterStats;
+      results: AltScanCandidate[];
+      historicalResults?: AltScanCandidate[];
+      persistence?: {
+        altScoresCount: number;
+        swapEventsCount: number;
+        subjectsCount: number;
+        worldSnapshots: { world: string; observedAt: string }[];
+        dbPath?: string;
+      };
+    }>(`/api/server-scan${q}`);
+  },
   createScanWatchlist: (body: { name: string; note?: string | null }) =>
     request<{ entry: ScanWatchlistEntry }>("/api/scan/watchlist", {
       method: "POST",
@@ -272,6 +327,7 @@ export const api = {
       status: PollStatus;
       settings: AppSettings;
       scanStatus: ScanPollStatus;
+      serverScanStatus: ScanPollStatus;
     }>("/api/status"),
   getImageLibraryStats: () =>
     request<{ count: number; lastUpdated: string | null }>("/api/images/stats"),

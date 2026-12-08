@@ -11,7 +11,7 @@ import {
   mergeMonitoredSubjectNames,
 } from "../db/scanWatchlist.js";
 import { computeOnlineDiff, onlineNamesForWorld } from "./onlineDiff.js";
-import { eventWeight } from "./scoring.js";
+import { buildSwapEventsFromDiff } from "./buildSwapEvents.js";
 
 export interface ProcessScanPollInput {
   world: string;
@@ -51,32 +51,12 @@ export function processScanPoll(
       ? Math.max(0, Date.parse(input.observedAt) - Date.parse(prevAt))
       : Math.round(input.pollIntervalMs / 2);
 
-  const subjectExitAt = input.observedAt;
-  const exitedCount = diff.enemyExited.length;
-  const enteredCount = diff.entered.length;
-  const weightBase = eventWeight(deltaMs, exitedCount, enteredCount);
-
-  const events: SwapEventInput[] = [];
-  for (const subjectName of diff.enemyExited) {
-    for (const candidateName of diff.entered) {
-      if (
-        subjectName.localeCompare(candidateName, "pt-BR", {
-          sensitivity: "accent",
-        }) === 0
-      ) {
-        continue;
-      }
-      events.push({
-        subjectName,
-        candidateName,
-        world: input.world,
-        observedAt: input.observedAt,
-        subjectExitAt,
-        deltaMs,
-        weight: weightBase,
-      });
-    }
-  }
+  const events: SwapEventInput[] = buildSwapEventsFromDiff(
+    diff,
+    input.world,
+    input.observedAt,
+    deltaMs,
+  );
 
   if (events.length > 0) {
     recordSwapEvents(db, events, input.enqueueProfiles);

@@ -3,8 +3,10 @@ import { AldeiaFetchError } from "../http/aldeiaFetch.js";
 import {
   getDb,
   getSettings,
+  getServerHunting,
   listEnemies,
   syncEnemiesFromPoll,
+  syncServerHuntingFromPoll,
 } from "../db/index.js";
 import {
   notifyEnemyDeath,
@@ -17,7 +19,11 @@ import {
   listActiveEnemyPzlocks,
   processEnemyPzlockFromDeaths,
 } from "../db/enemyPzlock.js";
-import { emitEnemyPzlock, emitEnemyStatus } from "../events.js";
+import {
+  emitEnemyPzlock,
+  emitEnemyStatus,
+  emitServerHunting,
+} from "../events.js";
 import {
   persistEnemyPollAlerts,
   persistPzlockKills,
@@ -29,6 +35,7 @@ export async function runEnemyPollCycle(): Promise<void> {
   if (!guildName) {
     emitEnemyStatus(listEnemies());
     emitEnemyPzlock(listActiveEnemyPzlocks(getDb()));
+    emitServerHunting(getServerHunting());
     return;
   }
 
@@ -40,6 +47,7 @@ export async function runEnemyPollCycle(): Promise<void> {
     powergamers,
     world,
   );
+  syncServerHuntingFromPoll(onlinePlayers, powergamers);
 
   const pzlockAlerts = processEnemyPzlockFromDeaths(
     getDb(),
@@ -53,6 +61,7 @@ export async function runEnemyPollCycle(): Promise<void> {
   const enemies = listEnemies();
   emitEnemyStatus(enemies);
   emitEnemyPzlock(pzlocks);
+  emitServerHunting(getServerHunting());
 
   for (const m of alerts.newlyOnline) {
     notifyEnemyOnline(m, settings);

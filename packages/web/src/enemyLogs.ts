@@ -25,6 +25,23 @@ export function enemyProfileUrl(name: string): string {
   return `https://aldeiaonline.com/characterprofile.php?name=${encodeURIComponent(name)}`;
 }
 
+export function formatEnemyLogActionLabel(action: EnemyLogAction): string {
+  switch (action) {
+    case "entrou":
+      return "acabou de entrar.";
+    case "upou":
+      return "acabou de upar.";
+    case "cacando":
+      return "esta caçando.";
+    case "morreu":
+      return "acabou de morrer.";
+    case "matou":
+      return "matou";
+    default:
+      return action;
+  }
+}
+
 export function formatEnemyLogLine(
   at: string,
   character: string,
@@ -35,7 +52,7 @@ export function formatEnemyLogLine(
   if (action === "matou" && victimName) {
     return `${when} - ${character} (matou ${victimName})`;
   }
-  return `${when} - ${character} (${action})`;
+  return `${when} - ${character} ${formatEnemyLogActionLabel(action)}`;
 }
 
 export interface MakeLogOptions {

@@ -5,6 +5,8 @@ import {
   type AppSettings,
   type Match,
   type PollStatus,
+  type ServerHuntingStats,
+  type ServerOnlinePlayer,
   type Rule,
   type EnemyMember,
   type EnemyPzlockEntry,
@@ -26,6 +28,7 @@ import {
   mergeEnemyLogs,
   mergeLogLists,
   logDedupeKey,
+  formatEnemyLogActionLabel,
   saveStoredEnemyLogs,
   serverAlertLogToEntry,
   enemyProfileUrl,
@@ -104,11 +107,13 @@ function vocationSpriteUrl(vocation: string): string | null {
   return null;
 }
 
-function countOnlineVocations(enemies: EnemyMember[]) {
+function countOnlineVocations(
+  members: { online: boolean; vocation: string }[],
+) {
   let knights = 0;
   let paladins = 0;
   let mages = 0;
-  for (const e of enemies) {
+  for (const e of members) {
     if (!e.online) continue;
     const v = e.vocation.toLowerCase();
     if (v.includes("knight")) knights += 1;
@@ -118,8 +123,12 @@ function countOnlineVocations(enemies: EnemyMember[]) {
   return { knights, paladins, mages };
 }
 
-function OnlineVocationStats({ enemies }: { enemies: EnemyMember[] }) {
-  const { knights, paladins, mages } = countOnlineVocations(enemies);
+function OnlineVocationStats({
+  members,
+}: {
+  members: { online: boolean; vocation: string }[];
+}) {
+  const { knights, paladins, mages } = countOnlineVocations(members);
   return (
     <div className="vocation-stats" aria-label="Inimigos online por vocação">
       <span className="vocation-stat" title="Knights online">
@@ -188,7 +197,7 @@ function EnemyLogRow({ entry }: { entry: EnemyLogEntry }) {
             )
           </span>
         ) : (
-          <span>({entry.action})</span>
+          <span>{formatEnemyLogActionLabel(entry.action)}</span>
         )}
       </span>
     </li>
@@ -273,7 +282,7 @@ function StatusPanelHeading({
           <strong>{online}</strong>
           <span className="muted">/{rosterSize || enemies.length} online</span>
         </span>
-        <OnlineVocationStats enemies={enemies} />
+        <OnlineVocationStats members={enemies} />
       </div>
     </div>
   );
@@ -468,17 +477,25 @@ function StatusBar({
   );
 }
 
-function isLevelUpBadgeActive(m: EnemyMember, now = Date.now()): boolean {
+type LevelBadgeFields = {
+  level: number;
+  leveledUpAt: string | null;
+  diedAt: string | null;
+  levelBeforeDeath: number | null;
+  previousLevel: number | null;
+};
+
+function isLevelUpBadgeActive(m: LevelBadgeFields, now = Date.now()): boolean {
   if (!m.leveledUpAt) return false;
   return now - Date.parse(m.leveledUpAt) < LEVEL_UP_BADGE_MS;
 }
 
-function isDeathBadgeActive(m: EnemyMember, now = Date.now()): boolean {
+function isDeathBadgeActive(m: LevelBadgeFields, now = Date.now()): boolean {
   if (!m.diedAt) return false;
   return now - Date.parse(m.diedAt) < LEVEL_UP_BADGE_MS;
 }
 
-function formatDeathBadgeText(m: EnemyMember): string {
+function formatDeathBadgeText(m: LevelBadgeFields): string {
   const before = m.levelBeforeDeath ?? m.level;
   if (before === m.level) return `Morreu: ${m.level}`;
   return `Morreu: ${before} → ${m.level}`;
@@ -559,6 +576,186 @@ function activePzlockKillers(pzlocks: EnemyPzlockEntry[], now = Date.now()): Set
     }
   }
   return set;
+}
+
+type ServerHuntingFilter = "online" | "hunting" | "all";
+
+function ServerHuntingPanelHeading({
+  stats,
+  players,
+}: {
+  stats: ServerHuntingStats;
+  players: ServerOnlinePlayer[];
+}) {
+  const onlineMembers = useMemo(
+    () => players.filter((p) => p.online),
+    [players],
+  );
+
+  return (
+    <div className="panel-heading-row">
+      <h2>
+        Server Hunting
+        <span className="muted small">
+          {" "}
+          ·{" "}
+          <a
+            href="https://aldeiaonline.com/sub.php?page=whoisonline"
+            target="_blank"
+            rel="noreferrer"
+          >
+            whoisonline
+          </a>{" "}
+          + powergamers
+        </span>
+      </h2>
+      <div className="status-heading-right">
+        <span
+          className="status-online-ratio"
+          title="Jogadores online agora / total já rastreados"
+        >
+          <strong>{stats.online}</strong>
+          <span className="muted">/{stats.unique} online</span>
+        </span>
+        <span className="muted small" title="Caçando agora">
+          <strong>{stats.hunting}</strong> caçando
+        </span>
+        <OnlineVocationStats members={onlineMembers} />
+      </div>
+    </div>
+  );
+}
+
+function ServerHuntingTable({
+  players,
+  filter,
+  pzlocks,
+}: {
+  players: ServerOnlinePlayer[];
+  filter: ServerHuntingFilter;
+  pzlocks: EnemyPzlockEntry[];
+}) {
+  const pzKillers = activePzlockKillers(pzlocks);
+
+  const displayed = useMemo(() => {
+    let list = players;
+    if (filter === "online") list = list.filter((p) => p.online);
+    else if (filter === "hunting") {
+      list = list.filter((p) => p.online && p.hunting);
+    }
+    return [...list].sort((a, b) => {
+      if (a.online !== b.online) return a.online ? -1 : 1;
+      if (a.hunting !== b.hunting) return a.hunting ? -1 : 1;
+      return b.level - a.level;
+    });
+  }, [players, filter]);
+
+  if (players.length === 0) {
+    return (
+      <p className="muted">
+        Nenhum jogador rastreado ainda. Aguarde o próximo poll (whoisonline +
+        powergamers).
+      </p>
+    );
+  }
+
+  if (displayed.length === 0) {
+    return (
+      <p className="muted">
+        Nenhum jogador neste filtro. Tente outro filtro ou aguarde novos
+        online.
+      </p>
+    );
+  }
+
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th className="th-voc" aria-label="Vocação" />
+          <th>Nome</th>
+          <th>World</th>
+          <th>Vocação</th>
+          <th>Level</th>
+          <th>Status</th>
+          <th>Up / Morreu</th>
+        </tr>
+      </thead>
+      <tbody>
+        {displayed.map((m) => {
+          const up = isLevelUpBadgeActive(m);
+          const died = isDeathBadgeActive(m);
+          const pzActive = pzKillers.has(m.name.toLowerCase());
+          const vocSprite = vocationSpriteUrl(m.vocation);
+          return (
+            <tr
+              key={m.name}
+              className={m.online ? "row-enemy-online" : undefined}
+            >
+              <td className="td-voc">
+                {vocSprite ? (
+                  <img
+                    src={vocSprite}
+                    alt={m.vocation}
+                    title={m.vocation}
+                    className="vocation-cell-icon"
+                    width={24}
+                    height={24}
+                  />
+                ) : (
+                  <span className="muted small" title={m.vocation}>
+                    —
+                  </span>
+                )}
+              </td>
+              <td>
+                <a href={m.profileUrl} target="_blank" rel="noreferrer">
+                  {m.name}
+                </a>
+              </td>
+              <td className="small">{m.world}</td>
+              <td className="small">{m.vocation}</td>
+              <td>{m.level}</td>
+              <td>
+                <span className="status-pills">
+                  {m.online ? (
+                    <span className="pill pill-online">Online</span>
+                  ) : (
+                    <span className="pill pill-offline">Offline</span>
+                  )}
+                  {m.online && m.hunting ? (
+                    <span
+                      className="pill pill-hunting"
+                      title={
+                        m.gainedToday != null
+                          ? `Gained today: ${m.gainedToday.toLocaleString("pt-BR")} XP`
+                          : "No ranking powergamers"
+                      }
+                    >
+                      Caçando
+                    </span>
+                  ) : null}
+                </span>
+              </td>
+              <td>
+                {up && m.previousLevel != null ? (
+                  <span className="pill pill-levelup">
+                    Upou: {m.previousLevel} → {m.level}
+                  </span>
+                ) : died ? (
+                  <span className="pill pill-death">{formatDeathBadgeText(m)}</span>
+                ) : pzActive ? (
+                  <span className="pill pill-pzlock">Pz lock</span>
+                ) : (
+                  <span className="muted">—</span>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
 }
 
 function EnemyStatusTable({
@@ -967,19 +1164,27 @@ function ScanWatchlistEditor({
   );
 }
 
+type ScanAltPanelMode = "enemy" | "server";
+
 function ScanAltPanel({
+  mode = "enemy",
   enemies,
   scanEnabled,
+  serverScanEnabled = true,
   scanPollIntervalSeconds,
   lastScanAt,
   setError,
 }: {
+  mode?: ScanAltPanelMode;
   enemies: EnemyMember[];
   scanEnabled: boolean;
+  serverScanEnabled?: boolean;
   scanPollIntervalSeconds: number;
   lastScanAt: string | null;
   setError: (m: string | null) => void;
 }) {
+  const isServer = mode === "server";
+  const featureEnabled = isServer ? serverScanEnabled : scanEnabled;
   const [rows, setRows] = useState<import("./api.js").AltScanCandidate[]>([]);
   const [monitoredCount, setMonitoredCount] = useState(0);
   const [enemyRosterCount, setEnemyRosterCount] = useState(0);
@@ -1001,11 +1206,21 @@ function ScanAltPanel({
     scanMinConfidence: number;
     filterStats: import("./api.js").ScanFilterStats;
   } | null>(null);
+  const [worldFilter, setWorldFilter] = useState("");
+  const [worldOptions, setWorldOptions] = useState<string[]>([]);
+  const multiWorld =
+    isServer &&
+    (worldOptions.length > 1 ||
+      new Set(rows.map((r) => r.world)).size > 1);
 
   const filteredRows = useMemo(() => {
     const q = monitoradoFilter.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter((c) => c.subjectName.toLowerCase().includes(q));
+    return rows.filter(
+      (c) =>
+        c.subjectName.toLowerCase().includes(q) ||
+        c.candidateName.toLowerCase().includes(q),
+    );
   }, [rows, monitoradoFilter]);
 
   const groupedByMonitorado = useMemo(() => {
@@ -1033,9 +1248,15 @@ function ScanAltPanel({
   }
 
   const load = useCallback(() => {
-    if (!scanEnabled) return;
-    void api
-      .getScanAll({ includeStored: showStored })
+    if (!featureEnabled) return;
+    const req = isServer
+      ? api.getServerScanAll({
+          includeStored: showStored,
+          world: worldFilter.trim() || undefined,
+        })
+      : api.getScanAll({ includeStored: showStored });
+
+    void req
       .then((r) => {
         const list =
           r.results.length > 0
@@ -1048,23 +1269,41 @@ function ScanAltPanel({
           filterStats: r.filterStats,
         });
         setMonitoredCount(r.monitoredCount);
-        setEnemyRosterCount(r.enemyRosterCount);
-        setWatchlist(r.watchlist);
+        if (!isServer && "enemyRosterCount" in r) {
+          setEnemyRosterCount(r.enemyRosterCount);
+          setWatchlist(r.watchlist);
+        }
         if (r.persistence) {
           setPersistence({
             altScoresCount: r.persistence.altScoresCount,
             swapEventsCount: r.persistence.swapEventsCount,
           });
+          if (isServer && "worldSnapshots" in r.persistence) {
+            const worlds = [
+              ...new Set(
+                r.persistence.worldSnapshots.map((s) => s.world).filter(Boolean),
+              ),
+            ].sort((a, b) => a.localeCompare(b, "pt-BR"));
+            setWorldOptions(worlds);
+          }
         }
       })
       .catch(() => {
         setRows([]);
         setScanMeta(null);
-        setMonitoredCount(enemies.length);
-        setEnemyRosterCount(enemies.length);
-        setWatchlist([]);
+        setMonitoredCount(isServer ? 0 : enemies.length);
+        if (!isServer) {
+          setEnemyRosterCount(enemies.length);
+          setWatchlist([]);
+        }
       });
-  }, [scanEnabled, showStored, enemies.length]);
+  }, [
+    featureEnabled,
+    isServer,
+    showStored,
+    enemies.length,
+    worldFilter,
+  ]);
 
   useEffect(() => {
     load();
@@ -1072,8 +1311,8 @@ function ScanAltPanel({
 
   const scanHeading = (
     <div className="panel-heading-row">
-      <h2>Scan</h2>
-      {scanEnabled ? (
+      <h2>{isServer ? "Server Scan" : "Scan"}</h2>
+      {!isServer && featureEnabled ? (
         <button
           type="button"
           className="btn-ghost small"
@@ -1090,13 +1329,14 @@ function ScanAltPanel({
     </div>
   );
 
-  if (!scanEnabled) {
+  if (!featureEnabled) {
     return (
       <>
         {scanHeading}
         <p className="muted small">
-          Scan desativado — ative em Settings → “Ativar detecção por swap
-          whoisonline”.
+          {isServer
+            ? "Server Scan desativado — ative em Settings → “Ativar Server Scan”."
+            : "Scan desativado — ative em Settings → “Ativar scan automático”."}
         </p>
       </>
     );
@@ -1105,12 +1345,29 @@ function ScanAltPanel({
   return (
     <>
       {scanHeading}
-      {watchlistOpen ? (
+      {!isServer && watchlistOpen ? (
         <ScanWatchlistEditor
           watchlist={watchlist}
           onChange={load}
           setError={setError}
         />
+      ) : null}
+      {isServer && worldOptions.length > 0 ? (
+        <label className="scan-monitorado-filter">
+          <span className="muted small">World</span>
+          <select
+            className="settings-input"
+            value={worldFilter}
+            onChange={(e) => setWorldFilter(e.target.value)}
+          >
+            <option value="">Todos</option>
+            {worldOptions.map((w) => (
+              <option key={w} value={w}>
+                {w}
+              </option>
+            ))}
+          </select>
+        </label>
       ) : null}
       <div className="scan-results-head">
         <h3 className="scan-results-title">Correlações detectadas</h3>
@@ -1119,14 +1376,25 @@ function ScanAltPanel({
         </button>
       </div>
       <p className="muted small">
-        Monitorando <strong>{monitoredCount}</strong> personagens (
-        {enemyRosterCount} da enemy list + {watchlist.length} extras) a cada
-        ~{scanPollIntervalSeconds}s (poll do scan, independente da enemy list).
+        {isServer ? (
+          <>
+            Monitorando <strong>{monitoredCount}</strong> personagens
+            acumulados no whoisonline (servidor inteiro)
+          </>
+        ) : (
+          <>
+            Monitorando <strong>{monitoredCount}</strong> personagens (
+            {enemyRosterCount} da enemy list + {watchlist.length} extras)
+          </>
+        )}{" "}
+        a cada ~{scanPollIntervalSeconds}s (poll do scan).
         {lastScanAt ? (
           <>
             {" "}
             · Último scan {formatWhen(lastScanAt)}
           </>
+        ) : isServer ? (
+          " · Aguardando primeiro scan do whoisonline."
         ) : (
           " · Aguardando primeiro scan (precisa de roster no SQLite)."
         )}
@@ -1151,12 +1419,27 @@ function ScanAltPanel({
                     , world <strong>{scanMeta.canonicalWorld}</strong>
                   </>
                 ) : null}
-                , monitorados <strong>{monitoredCount}</strong>).
+                {isServer ? null : (
+                  <>
+                    , monitorados <strong>{monitoredCount}</strong>
+                  </>
+                )}
+                ).
               </p>
               <p className="muted small">
                 No banco: {scanMeta.filterStats.afterConfidenceCount} após
-                confiança, {scanMeta.filterStats.afterWorldCount} após world,{" "}
-                {scanMeta.filterStats.afterRosterCount} subjects no roster.
+                confiança, {scanMeta.filterStats.afterWorldCount} após world
+                {isServer ? (
+                  <>
+                    , {scanMeta.filterStats.afterRosterCount} subjects rastreados
+                    com score.
+                  </>
+                ) : (
+                  <>
+                    , {scanMeta.filterStats.afterRosterCount} subjects no
+                    roster.
+                  </>
+                )}
               </p>
               {!showStored ? (
                 <button
@@ -1178,11 +1461,11 @@ function ScanAltPanel({
       ) : (
         <>
           <label className="scan-monitorado-filter">
-            <span className="muted small">Monitorado</span>
+            <span className="muted small">Monitorado ou possível alt</span>
             <input
               type="text"
               className="settings-input"
-              placeholder="Filtrar por nome…"
+              placeholder="Filtrar monitorado ou alt…"
               value={monitoradoFilter}
               onChange={(e) => setMonitoradoFilter(e.target.value)}
             />
@@ -1213,7 +1496,15 @@ function ScanAltPanel({
                       aria-expanded={open}
                       onClick={() => toggleMonitorado(subject)}
                     >
-                      <span className="scan-accordion__subject">{subject}</span>
+                      <span className="scan-accordion__subject">
+                        {subject}
+                        {multiWorld && top.world ? (
+                          <span className="muted small">
+                            {" "}
+                            · {top.world}
+                          </span>
+                        ) : null}
+                      </span>
                       <span className="scan-accordion__preview">
                         <span className="scan-accordion__alt-name">
                           {top.candidateName}
@@ -1254,12 +1545,21 @@ function ScanAltPanel({
 type TabId =
   | "matches"
   | "enemies"
+  | "serverHunting"
+  | "serverScan"
   | "pzlock"
   | "scan"
   | "logs"
   | "rules"
   | "settings";
-type EnemyOnlyView = "status" | "pzlock" | "scan" | "logs" | "settings";
+type EnemyOnlyView =
+  | "status"
+  | "serverHunting"
+  | "serverScan"
+  | "pzlock"
+  | "scan"
+  | "logs"
+  | "settings";
 
 function AppTitle({ onlyEnemy }: { onlyEnemy: boolean }) {
   if (onlyEnemy) {
@@ -1542,6 +1842,12 @@ function AppSettingsPanel({
           checked={settings.scanEnabled ?? true}
           onChange={(v) => patch({ scanEnabled: v })}
         />
+        <SettingToggle
+          label="Ativar Server Scan"
+          hint="Correlaciona alts de todo o whoisonline (todos os worlds), não só a enemy list."
+          checked={settings.serverScanEnabled ?? true}
+          onChange={(v) => patch({ serverScanEnabled: v })}
+        />
         <SettingField
           label="Confiança mínima na tabela (%)"
           hint="Oculta pares abaixo deste valor na aba Scan."
@@ -1710,6 +2016,9 @@ export function App() {
   const [scanStatus, setScanStatus] = useState<
     import("./api.js").ScanPollStatus | null
   >(null);
+  const [serverScanStatus, setServerScanStatus] = useState<
+    import("./api.js").ScanPollStatus | null
+  >(null);
   const [form, setForm] = useState(emptyRuleForm);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1723,13 +2032,22 @@ export function App() {
     loadStoredEnemyLogs(),
   );
   const [pzlocks, setPzlocks] = useState<EnemyPzlockEntry[]>([]);
+  const [serverHuntingPlayers, setServerHuntingPlayers] = useState<
+    ServerOnlinePlayer[]
+  >([]);
+  const [serverHuntingStats, setServerHuntingStats] =
+    useState<ServerHuntingStats>({ online: 0, hunting: 0, unique: 0 });
+  const [serverHuntingFilter, setServerHuntingFilter] =
+    useState<ServerHuntingFilter>("online");
   const [sseReconnecting, setSseReconnecting] = useState(false);
   const enemiesSnapshotRef = useRef<Map<string, EnemyMember> | null>(null);
   const pzlockIdsRef = useRef<Set<number> | null>(null);
 
   const onlyEnemy = settings?.onlyEnemyList ?? true;
   const scanEnabled = settings?.scanEnabled ?? true;
+  const serverScanEnabled = settings?.serverScanEnabled ?? true;
   const enemyOnlineCount = enemies.filter((e) => e.online).length;
+  const serverHuntingCount = serverHuntingStats.hunting;
   const pzlockCount = pzlocks.filter(
     (p) => Date.parse(p.pzlockUntil) > Date.now(),
   ).length;
@@ -1772,9 +2090,14 @@ export function App() {
   const refetchLiveData = useCallback(() => {
     void api.getEnemies().then((e) => setEnemies(e.enemies));
     void api.getEnemyPzlocks().then((p) => setPzlocks(p.pzlocks));
+    void api.getServerHunting().then((r) => {
+      setServerHuntingPlayers(r.players);
+      setServerHuntingStats(r.stats);
+    });
     void api.getStatus().then((s) => {
       setStatus(s.status);
       setScanStatus(s.scanStatus);
+      setServerScanStatus(s.serverScanStatus);
       setSettings(normalizeAppSettings(s.settings));
     });
     if (!onlyEnemy) {
@@ -1804,16 +2127,34 @@ export function App() {
           | { type: "enemyStatus"; enemies: EnemyMember[] }
           | { type: "enemyPzlock"; pzlocks: EnemyPzlockEntry[] }
           | {
+              type: "serverHunting";
+              serverHunting: {
+                players: ServerOnlinePlayer[];
+                stats: ServerHuntingStats;
+              };
+            }
+          | {
               type: "scanStatus";
               scanStatus: import("./api.js").ScanPollStatus;
+            }
+          | {
+              type: "serverScanStatus";
+              serverScanStatus: import("./api.js").ScanPollStatus;
             };
         if (data.type === "matches") setMatches(data.matches);
         if (data.type === "status") setStatus(data.status);
         if (data.type === "scanStatus") setScanStatus(data.scanStatus);
+        if (data.type === "serverScanStatus") {
+          setServerScanStatus(data.serverScanStatus);
+        }
         if (data.type === "settings")
           setSettings(normalizeAppSettings(data.settings));
         if (data.type === "enemyStatus") setEnemies(data.enemies);
         if (data.type === "enemyPzlock") setPzlocks(data.pzlocks);
+        if (data.type === "serverHunting") {
+          setServerHuntingPlayers(data.serverHunting.players);
+          setServerHuntingStats(data.serverHunting.stats);
+        }
       } catch {
         /* heartbeat */
       }
@@ -1943,6 +2284,8 @@ export function App() {
   const tabItems: { id: TabId; label: string }[] = [
     { id: "matches", label: "Matches ativos" },
     { id: "enemies", label: "Status" },
+    { id: "serverHunting", label: "Server Hunting" },
+    { id: "serverScan", label: "Server Scan" },
     { id: "pzlock", label: "Pz Lock" },
     { id: "scan", label: "Scan" },
     { id: "logs", label: "Logs" },
@@ -1969,6 +2312,8 @@ export function App() {
           {(
             [
               ["status", "Status"],
+              ["serverHunting", "Server Hunting"],
+              ["serverScan", "Server Scan"],
               ["pzlock", "Pz Lock"],
               ["scan", "Scan"],
               ["logs", "Logs"],
@@ -1984,6 +2329,9 @@ export function App() {
               {label}
               {id === "status" && enemyOnlineCount > 0 ? (
                 <span className="badge">{enemyOnlineCount}</span>
+              ) : null}
+              {id === "serverHunting" && serverHuntingCount > 0 ? (
+                <span className="badge">{serverHuntingCount}</span>
               ) : null}
               {id === "pzlock" && pzlockCount > 0 ? (
                 <span className="badge">{pzlockCount}</span>
@@ -2006,6 +2354,9 @@ export function App() {
               ) : null}
               {id === "enemies" && enemyOnlineCount > 0 ? (
                 <span className="badge">{enemyOnlineCount}</span>
+              ) : null}
+              {id === "serverHunting" && serverHuntingCount > 0 ? (
+                <span className="badge">{serverHuntingCount}</span>
               ) : null}
               {id === "pzlock" && pzlockCount > 0 ? (
                 <span className="badge">{pzlockCount}</span>
@@ -2051,6 +2402,42 @@ export function App() {
         </section>
       )}
 
+      {onlyEnemy && enemyOnlyView === "serverHunting" && (
+        <section className="panel">
+          <ServerHuntingPanelHeading
+            stats={serverHuntingStats}
+            players={serverHuntingPlayers}
+          />
+          <div className="filter-row" role="tablist" aria-label="Filtro">
+            {(
+              [
+                ["online", "Online"],
+                ["hunting", "Caçando"],
+                ["all", "Todos"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={serverHuntingFilter === id}
+                className={
+                  serverHuntingFilter === id ? "tab tab--inline active" : "tab tab--inline"
+                }
+                onClick={() => setServerHuntingFilter(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <ServerHuntingTable
+            players={serverHuntingPlayers}
+            filter={serverHuntingFilter}
+            pzlocks={pzlocks}
+          />
+        </section>
+      )}
+
       {onlyEnemy && enemyOnlyView === "pzlock" && (
         <section className="panel">
           <h2>
@@ -2068,6 +2455,20 @@ export function App() {
             . Só kills feitas por membros da guild (perfil do killer no site).
           </p>
           <EnemyPzlockTable pzlocks={pzlocks} />
+        </section>
+      )}
+
+      {onlyEnemy && enemyOnlyView === "serverScan" && (
+        <section className="panel">
+          <ScanAltPanel
+            mode="server"
+            enemies={enemies}
+            scanEnabled={scanEnabled}
+            serverScanEnabled={serverScanEnabled}
+            scanPollIntervalSeconds={settings?.scanPollIntervalSeconds ?? 37}
+            lastScanAt={serverScanStatus?.lastScanAt ?? null}
+            setError={setError}
+          />
         </section>
       )}
 
@@ -2106,6 +2507,42 @@ export function App() {
         </section>
       )}
 
+      {!onlyEnemy && tab === "serverHunting" && (
+        <section className="panel">
+          <ServerHuntingPanelHeading
+            stats={serverHuntingStats}
+            players={serverHuntingPlayers}
+          />
+          <div className="filter-row" role="tablist" aria-label="Filtro">
+            {(
+              [
+                ["online", "Online"],
+                ["hunting", "Caçando"],
+                ["all", "Todos"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={serverHuntingFilter === id}
+                className={
+                  serverHuntingFilter === id ? "tab tab--inline active" : "tab tab--inline"
+                }
+                onClick={() => setServerHuntingFilter(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <ServerHuntingTable
+            players={serverHuntingPlayers}
+            filter={serverHuntingFilter}
+            pzlocks={pzlocks}
+          />
+        </section>
+      )}
+
       {!onlyEnemy && tab === "pzlock" && (
         <section className="panel">
           <h2>
@@ -2123,6 +2560,20 @@ export function App() {
             . Só kills feitas por membros da guild (perfil do killer no site).
           </p>
           <EnemyPzlockTable pzlocks={pzlocks} />
+        </section>
+      )}
+
+      {!onlyEnemy && tab === "serverScan" && (
+        <section className="panel">
+          <ScanAltPanel
+            mode="server"
+            enemies={enemies}
+            scanEnabled={scanEnabled}
+            serverScanEnabled={serverScanEnabled}
+            scanPollIntervalSeconds={settings?.scanPollIntervalSeconds ?? 37}
+            lastScanAt={serverScanStatus?.lastScanAt ?? null}
+            setError={setError}
+          />
         </section>
       )}
 

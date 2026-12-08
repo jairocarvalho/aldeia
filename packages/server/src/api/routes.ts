@@ -13,6 +13,7 @@ import {
   getImageLibraryStats,
   syncImageLibrary,
   listEnemies,
+  getServerHunting,
   listEnemyPzlocks,
   listEnemyServerLogs,
   getAltScores,
@@ -20,6 +21,8 @@ import {
   getMonitoredScanSubjects,
   getScanStats,
   getScanStatus,
+  getServerScanStatus,
+  buildServerScanHttpPayload,
   listScanWatchlist,
   createScanWatchlistEntry,
   updateScanWatchlistEntry,
@@ -93,6 +96,8 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/enemies", async () => ({
     enemies: listEnemies(),
   }));
+
+  app.get("/api/server-hunting", async () => getServerHunting());
 
   app.get("/api/enemies/pzlock", async () => ({
     pzlocks: listEnemyPzlocks(),
@@ -190,6 +195,17 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
+  app.get<{
+    Querystring: { world?: string; includeStored?: string };
+  }>("/api/server-scan", async (req) =>
+    buildServerScanHttpPayload({
+      queryWorld: req.query.world?.trim() || undefined,
+      includeStored:
+        req.query.includeStored === "1" ||
+        req.query.includeStored === "true",
+    }),
+  );
+
   app.get<{ Params: { name: string }; Querystring: { world?: string } }>(
     "/api/scan/:name",
     async (req) => {
@@ -213,6 +229,7 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
         dbPath: scan.dbPath,
       },
       scanStatus: getScanStatus(),
+      serverScanStatus: getServerScanStatus(),
     };
   });
 
@@ -246,6 +263,9 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     send({ type: "settings", settings: getSettings() });
     send({ type: "enemyStatus", enemies: listEnemies() });
     send({ type: "enemyPzlock", pzlocks: listEnemyPzlocks() });
+    send({ type: "serverHunting", serverHunting: getServerHunting() });
+    send({ type: "scanStatus", scanStatus: getScanStatus() });
+    send({ type: "serverScanStatus", serverScanStatus: getServerScanStatus() });
 
     const onBroadcast = (payload: SsePayload) => send(payload);
     bus.on("broadcast", onBroadcast);
