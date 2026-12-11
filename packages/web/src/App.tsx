@@ -1565,7 +1565,7 @@ function AppTitle({ onlyEnemy }: { onlyEnemy: boolean }) {
   if (onlyEnemy) {
     return (
       <h1 className="app-title">
-        <span className="badge badge-brand">A Firma</span>
+        <span className="badge badge-brand">Nofear</span>
         <span className="app-title__suffix">Enemy List</span>
       </h1>
     );
@@ -2177,12 +2177,21 @@ export function App() {
       es.onerror = () => {
         es?.close();
         es = null;
-        setSseReconnecting(true);
-        const delay = Math.min(15_000, 2000 * 2 ** attempt);
-        attempt += 1;
-        setError(`Reconectando ao servidor… (tentativa ${attempt})`);
-        refetchLiveData();
-        reconnectTimer = setTimeout(connect, delay);
+        void (async () => {
+          try {
+            await api.getSession();
+          } catch {
+            disposed = true;
+            if (reconnectTimer) clearTimeout(reconnectTimer);
+            return;
+          }
+          setSseReconnecting(true);
+          const delay = Math.min(15_000, 2000 * 2 ** attempt);
+          attempt += 1;
+          setError(`Reconectando ao servidor… (tentativa ${attempt})`);
+          refetchLiveData();
+          reconnectTimer = setTimeout(connect, delay);
+        })();
       };
     };
 

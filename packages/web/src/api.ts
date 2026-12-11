@@ -1,3 +1,10 @@
+import {
+  ApiUnauthorizedError,
+  notifyUnauthorized,
+} from "./authSession";
+
+export { ApiUnauthorizedError };
+
 export const BAZAAR_TYPES = [
   "all",
   "runes",
@@ -123,7 +130,7 @@ export interface ScanWatchlistEntry {
 }
 
 export const TITLE_BAZAAR = "Aldeia Trade Bazaar";
-export const TITLE_ENEMY_ONLY = "A Firma Enemy list";
+export const TITLE_ENEMY_ONLY = "Nofear Enemy list";
 
 export interface ServerOnlinePlayer {
   name: string;
@@ -206,16 +213,43 @@ export interface PollStatus {
   lastMatchCount: number;
 }
 
+async function parseErrorMessage(res: Response): Promise<string> {
+  const body = await res.text();
+  if (!body) return res.statusText;
+  try {
+    const json = JSON.parse(body) as { error?: string };
+    if (typeof json.error === "string") return json.error;
+  } catch {
+    /* texto bruto */
+  }
+  return body;
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const res = await fetch(url, { ...init, credentials: "include" });
+  if (res.status === 401) {
+    notifyUnauthorized();
+    throw new ApiUnauthorizedError();
+  }
   if (!res.ok) {
-    const body = await res.text();
-    throw new Error(body || res.statusText);
+    throw new Error(await parseErrorMessage(res));
+  }
+  if (res.status === 204) {
+    return undefined as T;
   }
   return res.json() as Promise<T>;
 }
 
 export const api = {
+  getSession: () => request<{ ok: boolean }>("/api/auth/session"),
+  login: (password: string) =>
+    request<{ ok: boolean }>("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    }),
+  logout: () =>
+    request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
   getRules: () => request<{ rules: Rule[] }>("/api/rules"),
   createRule: (body: Omit<Rule, "id" | "createdAt" | "updatedAt">) =>
     request<{ rule: Rule }>("/api/rules", {
@@ -230,9 +264,15 @@ export const api = {
       body: JSON.stringify(body),
     }),
   deleteRule: (id: number) =>
-    fetch(`/api/rules/${id}`, { method: "DELETE" }).then((r) => {
-      if (!r.ok) throw new Error("Falha ao excluir");
-    }),
+    fetch(`/api/rules/${id}`, { method: "DELETE", credentials: "include" }).then(
+      async (r) => {
+        if (r.status === 401) {
+          notifyUnauthorized();
+          throw new ApiUnauthorizedError();
+        }
+        if (!r.ok) throw new Error("Falha ao excluir");
+      },
+    ),
   getSettings: () => request<{ settings: AppSettings }>("/api/settings"),
   patchSettings: (body: Partial<AppSettings>) =>
     request<{ settings: AppSettings }>("/api/settings", {

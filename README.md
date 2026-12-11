@@ -11,7 +11,12 @@ Monitor local do [Trade Bazaar](https://aldeiaonline.com/tradebazaar.php) com da
 
 ```bash
 npm install
+cp .env.example .env
 ```
+
+Defina **`DASHBOARD_PASSWORD`** no `.env` na raiz do projeto (senha única para abrir a dashboard; não vai para o git). O servidor lê esse arquivo na subida. Se a senha mudar, reinicie o processo — todas as sessões abertas precisam fazer login de novo.
+
+Na VPS, configure a mesma variável no unit do systemd (ou equivalente). Com HTTPS, defina também `COOKIE_SECURE=1`.
 
 ## Desenvolvimento (recomendado)
 
@@ -21,7 +26,7 @@ Sobe API + worker na porta **3847** e o dashboard Vite em **http://localhost:517
 npm run dev
 ```
 
-Abra **http://localhost:5173** no navegador.
+Abra **http://localhost:5173** no navegador e informe a senha da dashboard.
 
 ## Produção local (um processo)
 

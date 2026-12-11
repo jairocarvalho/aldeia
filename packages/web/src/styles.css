@@ -478,6 +478,46 @@ button.danger {
   gap: 1rem;
 }
 
+.login-page {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.login-card {
+  width: min(100%, 380px);
+  padding: 1.25rem 1.35rem;
+}
+
+.login-card h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.35rem;
+}
+
+.login-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 1rem 0 0.5rem;
+  font-size: 0.85rem;
+}
+
+.login-form input {
+  padding: 0.45rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #121a24;
+  color: var(--text);
+}
+
+.login-form__error {
+  margin: 0.5rem 0 0;
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+
 .settings-page__intro h2 {
   margin: 0 0 0.35rem;
 }

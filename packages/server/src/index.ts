@@ -1,3 +1,4 @@
+import "./loadEnv.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Fastify from "fastify";
@@ -13,6 +14,7 @@ import { registerApiRoutes } from "./api/routes.js";
 import { startPoller } from "./worker/poller.js";
 import { startScanPoller } from "./worker/scanPoller.js";
 import { startScanProfileQueue } from "./scan/profileQueue.js";
+import { assertDashboardPasswordConfigured } from "./auth/dashboardAuth.js";
 
 const PORT = parseInt(process.env.PORT ?? "3847", 10);
 const HOST = process.env.HOST ?? "127.0.0.1";
@@ -31,6 +33,7 @@ function registerShutdownHooks(): void {
 }
 
 async function main(): Promise<void> {
+  assertDashboardPasswordConfigured();
   openDatabase();
   registerShutdownHooks();
 

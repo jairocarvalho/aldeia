@@ -32,8 +32,56 @@ import {
 import { bus, type SsePayload } from "../events.js";
 import { BAZAAR_TYPES } from "../bazaar/types.js";
 import { emitSettings } from "../events.js";
+import {
+  buildSessionClearCookieHeader,
+  buildSessionSetCookieHeader,
+  createSessionToken,
+  isDashboardPasswordConfigured,
+  isPublicApiRoute,
+  verifyPassword,
+  verifyRequestSession,
+} from "../auth/dashboardAuth.js";
 
 export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
+  app.addHook("onRequest", async (req, reply) => {
+    const pathname = req.url.split("?")[0] ?? req.url;
+    if (!pathname.startsWith("/api")) return;
+    if (isPublicApiRoute(req.method, pathname)) return;
+    if (!verifyRequestSession(req)) {
+      return reply.status(401).send({ error: "Não autorizado" });
+    }
+  });
+
+  app.post<{ Body: { password?: string } }>("/api/auth/login", async (req, reply) => {
+    if (!isDashboardPasswordConfigured()) {
+      return reply
+        .status(503)
+        .send({ error: "Senha da dashboard não configurada no servidor" });
+    }
+    const password = req.body?.password ?? "";
+    if (!verifyPassword(password)) {
+      return reply.status(401).send({ error: "Senha incorreta" });
+    }
+    const token = createSessionToken();
+    if (!token) {
+      return reply.status(503).send({ error: "Não foi possível criar sessão" });
+    }
+    reply.header("Set-Cookie", buildSessionSetCookieHeader(token));
+    return { ok: true };
+  });
+
+  app.post("/api/auth/logout", async (_req, reply) => {
+    reply.header("Set-Cookie", buildSessionClearCookieHeader());
+    return { ok: true };
+  });
+
+  app.get("/api/auth/session", async (req, reply) => {
+    if (!verifyRequestSession(req)) {
+      return reply.status(401).send({ error: "Não autorizado" });
+    }
+    return { ok: true };
+  });
+
   app.get("/api/health", async () => ({ ok: true }));
 
   app.get("/api/bazaar-types", async () => ({ types: BAZAAR_TYPES }));
