@@ -38,6 +38,73 @@ export function runEnemyMemberMigrations(database: Database.Database): void {
   if (!cols.some((c) => c.name === "off_roster_at")) {
     database.exec("ALTER TABLE enemy_members ADD COLUMN off_roster_at TEXT");
   }
+  if (!cols.some((c) => c.name === "magic_level")) {
+    database.exec("ALTER TABLE enemy_members ADD COLUMN magic_level INTEGER");
+  }
+
+  migrateEnemyMembersGuildCompositePk(database);
+}
+
+function migrateEnemyMembersGuildCompositePk(
+  database: Database.Database,
+): void {
+  const cols = database
+    .prepare("PRAGMA table_info(enemy_members)")
+    .all() as { name: string }[];
+  if (cols.some((c) => c.name === "guild_name")) {
+    return;
+  }
+
+  const settingsRow = database
+    .prepare("SELECT value FROM settings WHERE key = 'enemyGuildName'")
+    .get() as { value: string } | undefined;
+  const legacyGuild =
+    settingsRow?.value?.trim() || "Exercito Vermelho";
+
+  database.exec(`
+    CREATE TABLE enemy_members_v2 (
+      guild_name TEXT NOT NULL,
+      name TEXT NOT NULL,
+      rank TEXT NOT NULL,
+      title TEXT,
+      vocation TEXT NOT NULL,
+      world TEXT NOT NULL,
+      level INTEGER NOT NULL,
+      previous_level INTEGER,
+      online INTEGER NOT NULL DEFAULT 0,
+      hunting INTEGER NOT NULL DEFAULT 0,
+      gained_today INTEGER,
+      hunting_since TEXT,
+      leveled_up_at TEXT,
+      died_at TEXT,
+      level_before_death INTEGER,
+      profile_url TEXT NOT NULL,
+      in_roster INTEGER NOT NULL DEFAULT 1,
+      off_roster_at TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (guild_name, name)
+    );
+  `);
+
+  database
+    .prepare(
+      `INSERT INTO enemy_members_v2 (
+        guild_name, name, rank, title, vocation, world, level, previous_level,
+        online, hunting, gained_today, hunting_since, leveled_up_at,
+        died_at, level_before_death, profile_url, in_roster, off_roster_at, updated_at
+      )
+      SELECT
+        ?, name, rank, title, vocation, world, level, previous_level,
+        online, hunting, gained_today, hunting_since, leveled_up_at,
+        died_at, level_before_death, profile_url, in_roster, off_roster_at, updated_at
+      FROM enemy_members`,
+    )
+    .run(legacyGuild);
+
+  database.exec(`
+    DROP TABLE enemy_members;
+    ALTER TABLE enemy_members_v2 RENAME TO enemy_members;
+  `);
 }
 
 const PROFILE_BASE = "https://aldeiaonline.com/characterprofile.php?name=";
@@ -52,6 +119,7 @@ function profileUrl(name: string): string {
 
 function rowToEnemy(row: Record<string, unknown>): EnemyMember {
   return {
+    guildName: row.guild_name as string,
     name: row.name as string,
     rank: row.rank as string,
     title: (row.title as string | null) ?? null,
@@ -70,7 +138,23 @@ function rowToEnemy(row: Record<string, unknown>): EnemyMember {
     updatedAt: row.updated_at as string,
     inRoster: row.in_roster === undefined ? true : Boolean(row.in_roster),
     offRosterAt: (row.off_roster_at as string | null) ?? null,
+    magicLevel: (row.magic_level as number | null) ?? null,
   };
+}
+
+export function syncMagicLevelsFromHighscores(
+  db: Database.Database,
+  rows: { name: string; magicLevel: number }[],
+): void {
+  const update = db.prepare(
+    `UPDATE enemy_members SET magic_level = ? WHERE lower(trim(name)) = lower(trim(?))`,
+  );
+  const tx = db.transaction(() => {
+    for (const row of rows) {
+      update.run(row.magicLevel, row.name);
+    }
+  });
+  tx();
 }
 
 export function listEnemyMembers(db: Database.Database): EnemyMember[] {
@@ -81,6 +165,8 @@ export function listEnemyMembers(db: Database.Database): EnemyMember[] {
 }
 
 export function compareEnemyMembers(a: EnemyMember, b: EnemyMember): number {
+  const byGuild = a.guildName.localeCompare(b.guildName, "pt-BR");
+  if (byGuild !== 0) return byGuild;
   if (a.online !== b.online) return a.online ? -1 : 1;
   if (a.hunting !== b.hunting) return a.hunting ? -1 : 1;
   const aUp = isLevelUpBadgeActive(a);
@@ -191,6 +277,7 @@ export interface EnemyPollAlerts {
 
 export function applyEnemyPollSnapshot(
   db: Database.Database,
+  guildName: string,
   roster: GuildMemberRow[],
   onlinePlayers: OnlinePlayerRow[],
   powergamers: PowerGamerRow[],
@@ -211,19 +298,19 @@ export function applyEnemyPollSnapshot(
   }
 
   const existingRows = db
-    .prepare("SELECT * FROM enemy_members")
-    .all() as Record<string, unknown>[];
+    .prepare("SELECT * FROM enemy_members WHERE guild_name = ?")
+    .all(guildName) as Record<string, unknown>[];
   const existingByName = new Map(
     existingRows.map((r) => [r.name as string, rowToEnemy(r)]),
   );
 
   const upsert = db.prepare(
     `INSERT INTO enemy_members (
-      name, rank, title, vocation, world, level, previous_level,
+      guild_name, name, rank, title, vocation, world, level, previous_level,
       online, hunting, gained_today, hunting_since, leveled_up_at,
       died_at, level_before_death, profile_url, in_roster, off_roster_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, datetime('now'))
-    ON CONFLICT(name) DO UPDATE SET
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, datetime('now'))
+    ON CONFLICT(guild_name, name) DO UPDATE SET
       rank = excluded.rank,
       title = excluded.title,
       vocation = excluded.vocation,
@@ -306,6 +393,7 @@ export function applyEnemyPollSnapshot(
         now,
       });
       const member: EnemyMember = {
+        guildName,
         name: m.name,
         rank: m.rank,
         title: m.title,
@@ -324,9 +412,11 @@ export function applyEnemyPollSnapshot(
         updatedAt: new Date().toISOString(),
         inRoster: true,
         offRosterAt: null,
+        magicLevel: prev?.magicLevel ?? null,
       };
 
       upsert.run(
+        guildName,
         member.name,
         member.rank,
         member.title,
@@ -352,21 +442,23 @@ export function applyEnemyPollSnapshot(
 
     const markOffRoster = db.prepare(
       `UPDATE enemy_members SET in_roster = 0, off_roster_at = datetime('now')
-       WHERE name = ? AND in_roster != 0`,
+       WHERE guild_name = ? AND name = ? AND in_roster != 0`,
     );
-    const deleteMember = db.prepare("DELETE FROM enemy_members WHERE name = ?");
+    const deleteMember = db.prepare(
+      "DELETE FROM enemy_members WHERE guild_name = ? AND name = ?",
+    );
 
     if (rosterNames.size === 0) {
-      db.prepare("DELETE FROM enemy_members").run();
+      db.prepare("DELETE FROM enemy_members WHERE guild_name = ?").run(guildName);
     } else {
       for (const row of existingRows) {
         const name = row.name as string;
         if (rosterNames.has(name)) continue;
         const wasOff = row.in_roster === 0;
         if (wasOff) {
-          deleteMember.run(name);
+          deleteMember.run(guildName, name);
         } else {
-          markOffRoster.run(name);
+          markOffRoster.run(guildName, name);
         }
       }
     }

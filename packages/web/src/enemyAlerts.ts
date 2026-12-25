@@ -1,6 +1,13 @@
 import type { AppSettings, EnemyMember, EnemyPzlockEntry } from "./api.js";
 import { makeLogEntry, type EnemyLogEntry } from "./enemyLogs.js";
 
+export function enemyMemberMapKey(
+  m: Pick<EnemyMember, "guildName" | "name">,
+): string {
+  const guild = (m.guildName ?? "").trim().toLowerCase();
+  return `${guild}\0${m.name.trim().toLowerCase()}`;
+}
+
 export type AlertSoundKind =
   | "online"
   | "upou"
@@ -109,7 +116,7 @@ function collectEnemyListLogEntries(
   const logs: EnemyLogEntry[] = [];
 
   for (const m of current) {
-    const p = previous.get(m.name);
+    const p = previous.get(enemyMemberMapKey(m));
     if (!p) continue;
 
     if (!p.online && m.online) {
@@ -167,7 +174,7 @@ function fireEnemyListAlerts(
   settings: AppSettings,
 ): void {
   for (const m of current) {
-    const p = previous.get(m.name);
+    const p = previous.get(enemyMemberMapKey(m));
     if (!p) continue;
 
     if (!p.online && m.online) {
@@ -234,7 +241,7 @@ export function processEnemyListAlerts(
   current: EnemyMember[],
   settings: AppSettings | null,
 ): { nextMap: Map<string, EnemyMember>; logs: EnemyLogEntry[] } {
-  const nextMap = new Map(current.map((m) => [m.name, m]));
+  const nextMap = new Map(current.map((m) => [enemyMemberMapKey(m), m]));
 
   if (!previous) {
     return { nextMap, logs: [] };

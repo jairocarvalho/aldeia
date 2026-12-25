@@ -78,6 +78,8 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   pollIntervalSeconds: "75",
   jitterSeconds: "15",
   enemyGuildName: "Exercito Vermelho",
+  enemyGuildName2: "El Bravos",
+  enemyGuildName3: "Nofear",
   onlyEnemyList: "true",
   scanEnabled: "true",
   serverScanEnabled: "true",

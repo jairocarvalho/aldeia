@@ -66,6 +66,8 @@ export interface AppSettings {
   pollIntervalSeconds: number;
   jitterSeconds: number;
   enemyGuildName: string;
+  enemyGuildName2: string;
+  enemyGuildName3: string;
   onlyEnemyList: boolean;
   scanEnabled: boolean;
   serverScanEnabled: boolean;
@@ -91,6 +93,8 @@ export function normalizeAppSettings(partial: Partial<AppSettings>): AppSettings
     pollIntervalSeconds: partial.pollIntervalSeconds ?? 75,
     jitterSeconds: partial.jitterSeconds ?? 15,
     enemyGuildName: partial.enemyGuildName ?? "Exercito Vermelho",
+    enemyGuildName2: partial.enemyGuildName2 ?? "El Bravos",
+    enemyGuildName3: partial.enemyGuildName3 ?? "Nofear",
     onlyEnemyList: partial.onlyEnemyList !== false,
     scanEnabled: partial.scanEnabled !== false,
     serverScanEnabled: partial.serverScanEnabled !== false,
@@ -158,6 +162,7 @@ export interface ServerHuntingStats {
 }
 
 export interface EnemyMember {
+  guildName: string;
   name: string;
   rank: string;
   title: string | null;
@@ -175,6 +180,7 @@ export interface EnemyMember {
   updatedAt: string;
   inRoster?: boolean;
   offRosterAt?: string | null;
+  magicLevel?: number | null;
 }
 
 export interface ServerEnemyAlertLog {

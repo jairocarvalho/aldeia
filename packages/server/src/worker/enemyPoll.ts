@@ -1,11 +1,18 @@
-import { fetchEnemySnapshot } from "../enemy/fetch.js";
+import {
+  fetchEnemySharedPollData,
+  fetchGuildRoster,
+  fetchMagicLevelHighscoresForNames,
+} from "../enemy/fetch.js";
+import { isMageVocation } from "../combat/sdDamage74.js";
 import { AldeiaFetchError } from "../http/aldeiaFetch.js";
+import type { EnemyPollAlerts } from "../db/enemyMembers.js";
 import {
   getDb,
   getSettings,
   getServerHunting,
   listEnemies,
   syncEnemiesFromPoll,
+  syncMagicLevelsFromHighscores,
   syncServerHuntingFromPoll,
 } from "../db/index.js";
 import {
@@ -29,34 +36,106 @@ import {
   persistPzlockKills,
 } from "../alerts/enemyLogPersist.js";
 
+function emptyAlerts(): EnemyPollAlerts {
+  return {
+    newlyOnline: [],
+    leveledUp: [],
+    newlyHunting: [],
+    newlyDied: [],
+  };
+}
+
+function mergeAlerts(
+  target: EnemyPollAlerts,
+  source: EnemyPollAlerts,
+): void {
+  target.newlyOnline.push(...source.newlyOnline);
+  target.leveledUp.push(...source.leveledUp);
+  target.newlyHunting.push(...source.newlyHunting);
+  target.newlyDied.push(...source.newlyDied);
+}
+
+function configuredGuildNames(settings: ReturnType<typeof getSettings>): string[] {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of [
+    settings.enemyGuildName,
+    settings.enemyGuildName2,
+    settings.enemyGuildName3,
+  ]) {
+    const g = raw.trim();
+    if (!g) continue;
+    const key = g.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(g);
+  }
+  return names;
+}
+
 export async function runEnemyPollCycle(): Promise<void> {
   const settings = getSettings();
-  const guildName = settings.enemyGuildName.trim();
-  if (!guildName) {
+  const guildNames = configuredGuildNames(settings);
+  if (guildNames.length === 0) {
     emitEnemyStatus(listEnemies());
     emitEnemyPzlock(listActiveEnemyPzlocks(getDb()));
     emitServerHunting(getServerHunting());
     return;
   }
 
-  const { world, members, onlinePlayers, powergamers, deaths } =
-    await fetchEnemySnapshot(guildName);
-  const alerts = syncEnemiesFromPoll(
-    members,
-    onlinePlayers,
-    powergamers,
-    world,
-  );
-  syncServerHuntingFromPoll(onlinePlayers, powergamers);
+  const shared = await fetchEnemySharedPollData();
+  syncServerHuntingFromPoll(shared.onlinePlayers, shared.powergamers);
 
-  const pzlockAlerts = processEnemyPzlockFromDeaths(
-    getDb(),
-    deaths,
-    members.map((m) => m.name),
-    world,
-    settings.pollIntervalSeconds * 1000,
-  );
-  const pzlocks = listActiveEnemyPzlocks(getDb());
+  const alerts = emptyAlerts();
+  const pollIntervalMs = settings.pollIntervalSeconds * 1000;
+  const db = getDb();
+  const allPzlockKills: Awaited<
+    ReturnType<typeof processEnemyPzlockFromDeaths>
+  >["newKills"] = [];
+  const mageNames = new Set<string>();
+
+  for (const guildName of guildNames) {
+    const { world, members } = await fetchGuildRoster(guildName);
+    for (const m of members) {
+      if (isMageVocation(m.vocation)) mageNames.add(m.name);
+    }
+    const guildAlerts = syncEnemiesFromPoll(
+      guildName,
+      members,
+      shared.onlinePlayers,
+      shared.powergamers,
+      world,
+    );
+    mergeAlerts(alerts, guildAlerts);
+
+    const pzlockAlerts = processEnemyPzlockFromDeaths(
+      db,
+      shared.deaths,
+      members.map((m) => m.name),
+      world,
+      pollIntervalMs,
+    );
+    allPzlockKills.push(...pzlockAlerts.newKills);
+  }
+
+  try {
+    const magicHighscores =
+      await fetchMagicLevelHighscoresForNames(mageNames);
+    syncMagicLevelsFromHighscores(
+      db,
+      magicHighscores.map((r) => ({
+        name: r.name,
+        magicLevel: r.magicLevel,
+      })),
+    );
+  } catch (err) {
+    console.error(
+      "[enemyPoll] Falha ao sincronizar ML do highscore:",
+      err instanceof Error ? err.message : err,
+    );
+  }
+
+  const pzlocks = listActiveEnemyPzlocks(db);
 
   const enemies = listEnemies();
   emitEnemyStatus(enemies);
@@ -75,13 +154,12 @@ export async function runEnemyPollCycle(): Promise<void> {
   for (const m of alerts.newlyDied) {
     notifyEnemyDeath(m, settings);
   }
-  for (const k of pzlockAlerts.newKills) {
+  for (const k of allPzlockKills) {
     notifyEnemyPzlockKill(k, settings);
   }
 
-  const db = getDb();
   persistEnemyPollAlerts(db, alerts);
-  persistPzlockKills(db, pzlockAlerts.newKills);
+  persistPzlockKills(db, allPzlockKills);
 }
 
 export function isEnemyFetchError(err: unknown): err is AldeiaFetchError {

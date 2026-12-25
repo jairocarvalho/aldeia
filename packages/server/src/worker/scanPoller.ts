@@ -51,7 +51,12 @@ function rosterFromDb(): { world: string | null; roster: GuildMemberRow[] } {
 }
 
 function shouldRunEnemyScan(settings: ReturnType<typeof getSettings>): boolean {
-  return Boolean(settings.scanEnabled && settings.enemyGuildName.trim());
+  return Boolean(
+    settings.scanEnabled &&
+      (settings.enemyGuildName.trim() ||
+        settings.enemyGuildName2.trim() ||
+        settings.enemyGuildName3.trim()),
+  );
 }
 
 function shouldRunServerScan(settings: ReturnType<typeof getSettings>): boolean {

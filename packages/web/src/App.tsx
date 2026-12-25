@@ -34,6 +34,12 @@ import {
   enemyProfileUrl,
   type EnemyLogEntry,
 } from "./enemyLogs";
+import {
+  computeSdDamage74OnPlayer,
+  isDruidVocation,
+  isMageVocation,
+  isSorcererVocation,
+} from "./sdDamage74.js";
 
 function formatBrl(n: number): string {
   return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -55,6 +61,142 @@ function formatClock(iso: string | null): string {
 
 function StatusIcon({ children }: { children: React.ReactNode }) {
   return <span className="status-item__icon" aria-hidden>{children}</span>;
+}
+
+function TabIconGlobe() {
+  return (
+    <svg
+      className="tab-icon"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <circle cx="12" cy="12" r="10" />
+      <path d="M2 12h20" />
+      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+    </svg>
+  );
+}
+
+function TabIconGear() {
+  return (
+    <svg
+      className="tab-icon"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </svg>
+  );
+}
+
+function tabIconProps() {
+  return {
+    className: "tab-icon",
+    width: 16,
+    height: 16,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 2,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true as const,
+  };
+}
+
+/** Roster / guild inimiga */
+function TabIconUsers() {
+  return (
+    <svg {...tabIconProps()}>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  );
+}
+
+/** SD / dano PvP */
+function TabIconZap() {
+  return (
+    <svg {...tabIconProps()}>
+      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+    </svg>
+  );
+}
+
+/** Scan de personagens (watchlist) */
+function TabIconSearch() {
+  return (
+    <svg {...tabIconProps()}>
+      <circle cx="11" cy="11" r="8" />
+      <path d="m21 21-4.3-4.3" />
+    </svg>
+  );
+}
+
+/** Alertas persistidos */
+function TabIconScroll() {
+  return (
+    <svg {...tabIconProps()}>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+      <path d="M8 13h8" />
+      <path d="M8 17h8" />
+    </svg>
+  );
+}
+
+/** Pz lock / kills PvP */
+function TabIconShield() {
+  return (
+    <svg {...tabIconProps()}>
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    </svg>
+  );
+}
+
+/** Bazaar matches */
+function TabIconTag() {
+  return (
+    <svg {...tabIconProps()}>
+      <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+      <circle cx="7" cy="7" r="1" />
+    </svg>
+  );
+}
+
+/** Regras do bazaar */
+function TabIconSliders() {
+  return (
+    <svg {...tabIconProps()}>
+      <path d="M4 21v-7" />
+      <path d="M4 10V3" />
+      <path d="M12 21v-9" />
+      <path d="M12 8V3" />
+      <path d="M20 21v-5" />
+      <path d="M20 12V3" />
+      <path d="M2 14h4" />
+      <path d="M10 8h4" />
+      <path d="M18 16h4" />
+    </svg>
+  );
 }
 
 function StatusItem({
@@ -107,6 +249,73 @@ function vocationSpriteUrl(vocation: string): string | null {
   return null;
 }
 
+function guildPageHref(guildName: string): string {
+  return `https://aldeiaonline.com/guilds.php?name=${encodeURIComponent(guildName)}&world=all`;
+}
+
+function pushUniqueGuild(cols: string[], seen: Set<string>, raw: string): void {
+  const g = raw.trim();
+  if (!g) return;
+  const key = g.toLowerCase();
+  if (seen.has(key)) return;
+  seen.add(key);
+  cols.push(g);
+}
+
+function configuredEnemyStatusGuilds(settings: AppSettings | null): string[] {
+  const seen = new Set<string>();
+  const cols: string[] = [];
+  pushUniqueGuild(cols, seen, settings?.enemyGuildName ?? "");
+  pushUniqueGuild(cols, seen, settings?.enemyGuildName2 ?? "");
+  return cols;
+}
+
+function configuredDamageGuilds(settings: AppSettings | null): string[] {
+  const seen = new Set<string>();
+  const cols: string[] = [];
+  pushUniqueGuild(cols, seen, settings?.enemyGuildName ?? "");
+  pushUniqueGuild(cols, seen, settings?.enemyGuildName2 ?? "");
+  pushUniqueGuild(cols, seen, settings?.enemyGuildName3 ?? "");
+  return cols;
+}
+
+function enemiesForGuild(
+  enemies: EnemyMember[],
+  guildName: string,
+): EnemyMember[] {
+  const key = guildName.toLowerCase();
+  return enemies.filter((m) => (m.guildName ?? "").toLowerCase() === key);
+}
+
+type VocationBucket = "knight" | "paladin" | "mage";
+
+function vocationBucket(vocation: string): VocationBucket | null {
+  const v = vocation.toLowerCase();
+  if (v.includes("knight")) return "knight";
+  if (v.includes("paladin")) return "paladin";
+  if (v.includes("sorcerer") || v.includes("druid")) return "mage";
+  return null;
+}
+
+function matchesVocationFilter(
+  vocation: string,
+  active: ReadonlySet<VocationBucket>,
+): boolean {
+  if (active.size === 0) return true;
+  const bucket = vocationBucket(vocation);
+  return bucket !== null && active.has(bucket);
+}
+
+function toggleVocationInSet(
+  prev: ReadonlySet<VocationBucket>,
+  bucket: VocationBucket,
+): Set<VocationBucket> {
+  const next = new Set(prev);
+  if (next.has(bucket)) next.delete(bucket);
+  else next.add(bucket);
+  return next;
+}
+
 function countOnlineVocations(
   members: { online: boolean; vocation: string }[],
 ) {
@@ -115,34 +324,82 @@ function countOnlineVocations(
   let mages = 0;
   for (const e of members) {
     if (!e.online) continue;
-    const v = e.vocation.toLowerCase();
-    if (v.includes("knight")) knights += 1;
-    else if (v.includes("paladin")) paladins += 1;
-    else if (v.includes("sorcerer") || v.includes("druid")) mages += 1;
+    const bucket = vocationBucket(e.vocation);
+    if (bucket === "knight") knights += 1;
+    else if (bucket === "paladin") paladins += 1;
+    else if (bucket === "mage") mages += 1;
   }
   return { knights, paladins, mages };
 }
 
+const VOCATION_STAT_ITEMS: {
+  bucket: VocationBucket;
+  title: string;
+  icon: string;
+}[] = [
+  { bucket: "knight", title: "Knights online", icon: "/knights.webp" },
+  { bucket: "paladin", title: "Paladins online", icon: "/paladins.webp" },
+  {
+    bucket: "mage",
+    title: "Sorcerers e Druids online",
+    icon: "/mages.webp",
+  },
+];
+
 function OnlineVocationStats({
   members,
+  activeBuckets,
+  onToggle,
 }: {
   members: { online: boolean; vocation: string }[];
+  activeBuckets?: ReadonlySet<VocationBucket>;
+  onToggle?: (bucket: VocationBucket) => void;
 }) {
   const { knights, paladins, mages } = countOnlineVocations(members);
+  const counts: Record<VocationBucket, number> = {
+    knight: knights,
+    paladin: paladins,
+    mage: mages,
+  };
+  const active = activeBuckets ?? new Set<VocationBucket>();
+  const interactive = Boolean(onToggle);
+
   return (
     <div className="vocation-stats" aria-label="Inimigos online por vocação">
-      <span className="vocation-stat" title="Knights online">
-        <img src="/knights.webp" alt="" className="vocation-stat__icon" />
-        <span className="vocation-stat__value">{knights}</span>
-      </span>
-      <span className="vocation-stat" title="Paladins online">
-        <img src="/paladins.webp" alt="" className="vocation-stat__icon" />
-        <span className="vocation-stat__value">{paladins}</span>
-      </span>
-      <span className="vocation-stat" title="Sorcerers e Druids online">
-        <img src="/mages.webp" alt="" className="vocation-stat__icon" />
-        <span className="vocation-stat__value">{mages}</span>
-      </span>
+      {VOCATION_STAT_ITEMS.map(({ bucket, title, icon }) => {
+        const pressed = active.has(bucket);
+        const className = [
+          "vocation-stat",
+          pressed ? "vocation-stat--active" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        const content = (
+          <>
+            <img src={icon} alt="" className="vocation-stat__icon" />
+            <span className="vocation-stat__value">{counts[bucket]}</span>
+          </>
+        );
+        if (interactive && onToggle) {
+          return (
+            <button
+              key={bucket}
+              type="button"
+              className={className}
+              title={`${title} — clique para filtrar`}
+              aria-pressed={pressed}
+              onClick={() => onToggle(bucket)}
+            >
+              {content}
+            </button>
+          );
+        }
+        return (
+          <span key={bucket} className={className} title={title}>
+            {content}
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -259,9 +516,13 @@ function EnemyLogsPanel({
 function StatusPanelHeading({
   guildName,
   enemies,
+  activeBuckets,
+  onVocationToggle,
 }: {
   guildName: string;
   enemies: EnemyMember[];
+  activeBuckets: ReadonlySet<VocationBucket>;
+  onVocationToggle: (bucket: VocationBucket) => void;
 }) {
   const online = enemies.filter((e) => e.online && e.inRoster !== false).length;
   const rosterSize = enemies.filter((e) => e.inRoster !== false).length;
@@ -269,7 +530,7 @@ function StatusPanelHeading({
   return (
     <div className="panel-heading-row">
       <h2>
-        Status
+        Enemy Status
         {guildName ? (
           <span className="muted small">
             {" "}
@@ -282,9 +543,325 @@ function StatusPanelHeading({
           <strong>{online}</strong>
           <span className="muted">/{rosterSize || enemies.length} online</span>
         </span>
-        <OnlineVocationStats members={enemies} />
+        <OnlineVocationStats
+          members={enemies}
+          activeBuckets={activeBuckets}
+          onToggle={onVocationToggle}
+        />
       </div>
     </div>
+  );
+}
+
+function GuildStatusHeading({
+  guildName,
+  enemies,
+  activeBuckets,
+  onVocationToggle,
+}: {
+  guildName: string;
+  enemies: EnemyMember[];
+  activeBuckets: ReadonlySet<VocationBucket>;
+  onVocationToggle: (bucket: VocationBucket) => void;
+}) {
+  const online = enemies.filter((e) => e.online && e.inRoster !== false).length;
+  const rosterSize = enemies.filter((e) => e.inRoster !== false).length;
+
+  return (
+    <div className="panel-heading-row panel-heading-row--guild">
+      <h3 className="guild-status-title">
+        <a href={guildPageHref(guildName)} target="_blank" rel="noreferrer">
+          {guildName}
+        </a>
+      </h3>
+      <div className="status-heading-right">
+        <span className="status-online-ratio" title="Inimigos online no roster">
+          <strong>{online}</strong>
+          <span className="muted">/{rosterSize || enemies.length} online</span>
+        </span>
+        <OnlineVocationStats
+          members={enemies}
+          activeBuckets={activeBuckets}
+          onToggle={onVocationToggle}
+        />
+      </div>
+    </div>
+  );
+}
+
+function EnemyStatusPanel({
+  enemies,
+  settings,
+  vocationFilter,
+  pzlocks,
+  onVocationToggle,
+}: {
+  enemies: EnemyMember[];
+  settings: AppSettings | null;
+  vocationFilter: ReadonlySet<VocationBucket>;
+  pzlocks: EnemyPzlockEntry[];
+  onVocationToggle: (bucket: VocationBucket) => void;
+}) {
+  const guildColumns = configuredEnemyStatusGuilds(settings);
+  const primaryGuild = guildColumns[0] ?? "";
+  const dual = guildColumns.length > 1;
+
+  if (dual) {
+    return (
+      <>
+        <h2 className="enemy-status-page-title">Enemy Status</h2>
+        <div className="grid-2 enemy-status-grid">
+          {guildColumns.map((guildName) => {
+            const list = enemiesForGuild(enemies, guildName);
+            return (
+              <div key={guildName} className="enemy-guild-column">
+                <GuildStatusHeading
+                  guildName={guildName}
+                  enemies={list}
+                  activeBuckets={vocationFilter}
+                  onVocationToggle={onVocationToggle}
+                />
+                <EnemyStatusTable
+                  enemies={list}
+                  guildName={guildName}
+                  vocationFilter={vocationFilter}
+                  pzlocks={pzlocks}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <StatusPanelHeading
+        guildName={primaryGuild}
+        enemies={enemies}
+        activeBuckets={vocationFilter}
+        onVocationToggle={onVocationToggle}
+      />
+      <EnemyStatusTable
+        enemies={enemies}
+        guildName={primaryGuild}
+        vocationFilter={vocationFilter}
+        pzlocks={pzlocks}
+      />
+    </>
+  );
+}
+
+function formatSdNumber(n: number): string {
+  return n.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+}
+
+function formatSdRange(min: number, max: number): string {
+  return `${formatSdNumber(min)}–${formatSdNumber(max)}`;
+}
+
+type MageDamageRow = {
+  member: EnemyMember;
+  damage: { min: number; max: number; avg: number } | null;
+};
+
+function rosterMages(members: EnemyMember[]): EnemyMember[] {
+  return members
+    .filter((m) => m.inRoster !== false && isMageVocation(m.vocation))
+    .sort((a, b) => b.level - a.level);
+}
+
+function buildMageDamageRows(members: EnemyMember[]): {
+  rows: MageDamageRow[];
+  totals: { min: number; max: number; avg: number };
+  missingMl: number;
+  sorcerers: number;
+  druids: number;
+} {
+  const mages = rosterMages(members);
+  let totalMin = 0;
+  let totalMax = 0;
+  let totalAvg = 0;
+  let missingMl = 0;
+  let sorcerers = 0;
+  let druids = 0;
+  const rows: MageDamageRow[] = mages.map((member) => {
+    if (isSorcererVocation(member.vocation)) sorcerers += 1;
+    else if (isDruidVocation(member.vocation)) druids += 1;
+    const ml = member.magicLevel;
+    if (ml == null) {
+      missingMl += 1;
+      return { member, damage: null };
+    }
+    const damage = computeSdDamage74OnPlayer(member.level, ml);
+    totalMin += damage.min;
+    totalMax += damage.max;
+    totalAvg += damage.avg;
+    return { member, damage };
+  });
+  return {
+    rows,
+    totals: { min: totalMin, max: totalMax, avg: totalAvg },
+    missingMl,
+    sorcerers,
+    druids,
+  };
+}
+
+function DamageGuildColumn({
+  guildName,
+  members,
+}: {
+  guildName: string;
+  members: EnemyMember[];
+}) {
+  const { rows, totals, missingMl, sorcerers, druids } =
+    buildMageDamageRows(members);
+
+  return (
+    <div className="damage-guild-column">
+      <h3 className="guild-status-title damage-guild-title">
+        <a href={guildPageHref(guildName)} target="_blank" rel="noreferrer">
+          {guildName}
+        </a>
+      </h3>
+      {rows.length === 0 ? (
+        <p className="muted small">Nenhum sorcerer/druid no roster.</p>
+      ) : (
+        <>
+          <p className="muted small damage-mage-count">
+            {sorcerers} S · {druids} D · {rows.length} mages
+          </p>
+          <div className="damage-guild-totals damage-guild-totals--above">
+            <div className="damage-guild-totals__title">
+              Total SD (só com ML)
+            </div>
+            <dl className="damage-guild-totals__grid">
+              <div>
+                <dt>Mín</dt>
+                <dd>{formatSdNumber(totals.min)}</dd>
+              </div>
+              <div>
+                <dt>Médio</dt>
+                <dd>{formatSdNumber(Math.round(totals.avg))}</dd>
+              </div>
+              <div>
+                <dt>Máx</dt>
+                <dd>{formatSdNumber(totals.max)}</dd>
+              </div>
+            </dl>
+            {missingMl > 0 ? (
+              <p className="muted small damage-missing-ml">
+                {missingMl} mage(s) sem ML no highscore — fora dos totais.
+              </p>
+            ) : null}
+          </div>
+          <table className="table table-compact damage-table">
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th className="th-level">Lv</th>
+              <th className="th-level">ML</th>
+              <th title="Dano SD em jogador (50% do monstro, 7.4)">SD</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ member, damage }) => {
+              const vocSprite = vocationSpriteUrl(member.vocation);
+              return (
+                <tr key={`${member.guildName}:${member.name}`}>
+                  <td className="enemy-status-name">
+                    <span className="enemy-status-name-line">
+                      <a
+                        href={member.profileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {member.name}
+                      </a>
+                      {vocSprite ? (
+                        <img
+                          src={vocSprite}
+                          alt=""
+                          title={member.vocation}
+                          className="vocation-cell-icon enemy-status-name__icon"
+                          width={17}
+                          height={17}
+                        />
+                      ) : null}
+                    </span>
+                  </td>
+                  <td className="th-level">{member.level}</td>
+                  <td className="th-level">
+                    {member.magicLevel != null ? (
+                      member.magicLevel
+                    ) : (
+                      <span
+                        className="muted"
+                        title="Não encontrado no ranking Magic Level (highscores)"
+                      >
+                        —
+                      </span>
+                    )}
+                  </td>
+                  <td className="damage-sd-cell">
+                    {damage ? (
+                      formatSdRange(damage.min, damage.max)
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        </>
+      )}
+    </div>
+  );
+}
+
+function DamagePanel({
+  enemies,
+  settings,
+}: {
+  enemies: EnemyMember[];
+  settings: AppSettings | null;
+}) {
+  const guilds = configuredDamageGuilds(settings);
+
+  return (
+    <>
+      <h2>Damage</h2>
+      <p className="muted small damage-intro">
+        Dano SD PvP estimado (Tibia 7.4): base 130–170 × (ML×3 + Lv×2) / 100,
+        com 50% do dano contra monstro. ML
+        via{" "}
+        <a
+          href="https://aldeiaonline.com/highscores.php?world=all&type=8&vocation=all&perpage=100"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Highscores Magic Level
+        </a>
+        . Somente sorcerers e druids.
+      </p>
+      {guilds.length === 0 ? (
+        <p className="muted">Configure as guilds em Settings.</p>
+      ) : (
+        <div className="grid-3 damage-grid">
+          {guilds.map((guildName) => (
+            <DamageGuildColumn
+              key={guildName}
+              guildName={guildName}
+              members={enemiesForGuild(enemies, guildName)}
+            />
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -583,9 +1160,13 @@ type ServerHuntingFilter = "online" | "hunting" | "all";
 function ServerHuntingPanelHeading({
   stats,
   players,
+  activeBuckets,
+  onVocationToggle,
 }: {
   stats: ServerHuntingStats;
   players: ServerOnlinePlayer[];
+  activeBuckets: ReadonlySet<VocationBucket>;
+  onVocationToggle: (bucket: VocationBucket) => void;
 }) {
   const onlineMembers = useMemo(
     () => players.filter((p) => p.online),
@@ -595,7 +1176,7 @@ function ServerHuntingPanelHeading({
   return (
     <div className="panel-heading-row">
       <h2>
-        Server Hunting
+        Hunting
         <span className="muted small">
           {" "}
           ·{" "}
@@ -620,7 +1201,11 @@ function ServerHuntingPanelHeading({
         <span className="muted small" title="Caçando agora">
           <strong>{stats.hunting}</strong> caçando
         </span>
-        <OnlineVocationStats members={onlineMembers} />
+        <OnlineVocationStats
+          members={onlineMembers}
+          activeBuckets={activeBuckets}
+          onToggle={onVocationToggle}
+        />
       </div>
     </div>
   );
@@ -629,10 +1214,12 @@ function ServerHuntingPanelHeading({
 function ServerHuntingTable({
   players,
   filter,
+  vocationFilter,
   pzlocks,
 }: {
   players: ServerOnlinePlayer[];
   filter: ServerHuntingFilter;
+  vocationFilter: ReadonlySet<VocationBucket>;
   pzlocks: EnemyPzlockEntry[];
 }) {
   const pzKillers = activePzlockKillers(pzlocks);
@@ -643,12 +1230,18 @@ function ServerHuntingTable({
     else if (filter === "hunting") {
       list = list.filter((p) => p.online && p.hunting);
     }
-    return [...list].sort((a, b) => {
+    let sorted = [...list].sort((a, b) => {
       if (a.online !== b.online) return a.online ? -1 : 1;
       if (a.hunting !== b.hunting) return a.hunting ? -1 : 1;
       return b.level - a.level;
     });
-  }, [players, filter]);
+    if (vocationFilter.size > 0) {
+      sorted = sorted.filter((p) =>
+        matchesVocationFilter(p.vocation, vocationFilter),
+      );
+    }
+    return sorted;
+  }, [players, filter, vocationFilter]);
 
   if (players.length === 0) {
     return (
@@ -699,8 +1292,8 @@ function ServerHuntingTable({
                     alt={m.vocation}
                     title={m.vocation}
                     className="vocation-cell-icon"
-                    width={24}
-                    height={24}
+                    width={16}
+                    height={16}
                   />
                 ) : (
                   <span className="muted small" title={m.vocation}>
@@ -761,21 +1354,29 @@ function ServerHuntingTable({
 function EnemyStatusTable({
   enemies,
   guildName,
+  vocationFilter,
   pzlocks,
 }: {
   enemies: EnemyMember[];
   guildName: string;
+  vocationFilter: ReadonlySet<VocationBucket>;
   pzlocks: EnemyPzlockEntry[];
 }) {
   const pzKillers = activePzlockKillers(pzlocks);
 
   const displayed = useMemo(() => {
-    return [...enemies].sort((a, b) => {
+    let list = [...enemies].sort((a, b) => {
       if (a.online !== b.online) return a.online ? -1 : 1;
       if (a.inRoster !== b.inRoster) return a.inRoster === false ? 1 : -1;
       return b.level - a.level;
     });
-  }, [enemies]);
+    if (vocationFilter.size > 0) {
+      list = list.filter((m) =>
+        matchesVocationFilter(m.vocation, vocationFilter),
+      );
+    }
+    return list;
+  }, [enemies, vocationFilter]);
 
   if (enemies.length === 0) {
     return (
@@ -785,14 +1386,22 @@ function EnemyStatusTable({
       </p>
     );
   }
+
+  if (displayed.length === 0) {
+    return (
+      <p className="muted">
+        Nenhum membro neste filtro de vocação. Desmarque os chips acima ou
+        escolha outra combinação.
+      </p>
+    );
+  }
+
   return (
-    <table>
+    <table className="table table-compact enemy-status-table">
       <thead>
         <tr>
-          <th className="th-voc" aria-label="Vocação" />
           <th>Nome</th>
-          <th>Vocação</th>
-          <th>Level</th>
+          <th className="th-level">Lv</th>
           <th>Status</th>
           <th>Up / Morreu</th>
         </tr>
@@ -804,70 +1413,66 @@ function EnemyStatusTable({
           const pzActive = pzKillers.has(m.name.toLowerCase());
           const offRoster = m.inRoster === false;
           const vocSprite = vocationSpriteUrl(m.vocation);
+          const showOffline = !m.online;
+          const showHunting = m.online && m.hunting;
           return (
             <tr
-              key={m.name}
+              key={`${m.guildName}:${m.name}`}
               className={m.online ? "row-enemy-online" : undefined}
             >
-              <td className="td-voc">
-                {vocSprite ? (
-                  <img
-                    src={vocSprite}
-                    alt={m.vocation}
-                    title={m.vocation}
-                    className="vocation-cell-icon"
-                    width={24}
-                    height={24}
-                  />
-                ) : (
-                  <span
-                    className="muted small"
-                    title={m.vocation}
-                  >
-                    —
-                  </span>
-                )}
-              </td>
-              <td>
-                <a href={m.profileUrl} target="_blank" rel="noreferrer">
-                  {m.name}
-                </a>
-                {offRoster ? (
-                  <span className="pill pill-off-roster">Fora da guild</span>
-                ) : null}
-              </td>
-              <td className="small">{m.vocation}</td>
-              <td>{m.level}</td>
-              <td>
-                <span className="status-pills">
-                  {m.online ? (
-                    <span className="pill pill-online">Online</span>
-                  ) : (
-                    <span className="pill pill-offline">Offline</span>
-                  )}
-                  {m.online && m.hunting ? (
-                    <span
-                      className="pill pill-hunting"
-                      title={
-                        m.gainedToday != null
-                          ? `Gained today: ${m.gainedToday.toLocaleString("pt-BR")} XP`
-                          : "No ranking powergamers"
-                      }
-                    >
-                      Caçando
-                    </span>
+              <td className="enemy-status-name">
+                <span className="enemy-status-name-line">
+                  <a href={m.profileUrl} target="_blank" rel="noreferrer">
+                    {m.name}
+                  </a>
+                  {vocSprite ? (
+                    <img
+                      src={vocSprite}
+                      alt=""
+                      title={m.vocation}
+                      className="vocation-cell-icon enemy-status-name__icon"
+                      width={17}
+                      height={17}
+                    />
                   ) : null}
                 </span>
+                {offRoster ? (
+                  <span className="pill pill-off-roster">Fora</span>
+                ) : null}
               </td>
+              <td className="th-level">{m.level}</td>
               <td>
+                {showOffline || showHunting ? (
+                  <span className="status-pills status-pills--stack">
+                    {showOffline ? (
+                      <span className="pill pill-offline">Offline</span>
+                    ) : null}
+                    {showHunting ? (
+                      <span
+                        className="pill pill-hunting"
+                        title={
+                          m.gainedToday != null
+                            ? `Gained today: ${m.gainedToday.toLocaleString("pt-BR")} XP`
+                            : "No ranking powergamers"
+                        }
+                      >
+                        Caçando
+                      </span>
+                    ) : null}
+                  </span>
+                ) : (
+                  <span className="muted">—</span>
+                )}
+              </td>
+              <td className="enemy-status-events">
                 {up && m.previousLevel != null ? (
                   <span className="pill pill-levelup">
-                    Upou: {m.previousLevel} → {m.level}
+                    {m.previousLevel}→{m.level}
                   </span>
                 ) : died ? (
                   <span className="pill pill-death">{formatDeathBadgeText(m)}</span>
                 ) : pzActive ? (
-                  <span className="pill pill-pzlock">Pz lock</span>
+                  <span className="pill pill-pzlock">Pz</span>
                 ) : (
                   <span className="muted">—</span>
                 )}
@@ -1311,7 +1916,7 @@ function ScanAltPanel({
 
   const scanHeading = (
     <div className="panel-heading-row">
-      <h2>{isServer ? "Server Scan" : "Scan"}</h2>
+      <h2>Scan</h2>
       {!isServer && featureEnabled ? (
         <button
           type="button"
@@ -1545,6 +2150,7 @@ function ScanAltPanel({
 type TabId =
   | "matches"
   | "enemies"
+  | "damage"
   | "serverHunting"
   | "serverScan"
   | "pzlock"
@@ -1554,6 +2160,7 @@ type TabId =
   | "settings";
 type EnemyOnlyView =
   | "status"
+  | "damage"
   | "serverHunting"
   | "serverScan"
   | "pzlock"
@@ -1673,6 +2280,8 @@ function AppSettingsPanel({
   );
 
   const [guildDraft, setGuildDraft] = useState(settings.enemyGuildName);
+  const [guild2Draft, setGuild2Draft] = useState(settings.enemyGuildName2);
+  const [guild3Draft, setGuild3Draft] = useState(settings.enemyGuildName3);
   const [pollDraft, setPollDraft] = useState(settings.pollIntervalSeconds);
   const [jitterDraft, setJitterDraft] = useState(settings.jitterSeconds);
   const [scanMinDraft, setScanMinDraft] = useState(settings.scanMinConfidence);
@@ -1684,6 +2293,14 @@ function AppSettingsPanel({
   );
 
   useEffect(() => setGuildDraft(settings.enemyGuildName), [settings.enemyGuildName]);
+  useEffect(
+    () => setGuild2Draft(settings.enemyGuildName2),
+    [settings.enemyGuildName2],
+  );
+  useEffect(
+    () => setGuild3Draft(settings.enemyGuildName3),
+    [settings.enemyGuildName3],
+  );
   useEffect(
     () => setPollDraft(settings.pollIntervalSeconds),
     [settings.pollIntervalSeconds],
@@ -1757,11 +2374,11 @@ function AppSettingsPanel({
       ) : null}
 
       <SettingsSection
-        title="Guild inimiga"
-        description="Nome exato da guild no site Aldeia (whoisonline e roster)."
+        title="Guilds inimigas"
+        description="Nomes exatos no site Aldeia (roster). Guilds 1–2 na aba Enemy Status; as três na aba Damage."
       >
         <SettingField
-          label="Nome da guild"
+          label="Guild principal"
           hint="Pressione Tab ou clique fora para salvar."
         >
           <input
@@ -1776,6 +2393,42 @@ function AppSettingsPanel({
               }
             }}
             placeholder="Exercito Vermelho"
+          />
+        </SettingField>
+        <SettingField
+          label="Segunda guild (opcional)"
+          hint="Deixe vazio para monitorar só a principal. Tab ou clique fora para salvar."
+        >
+          <input
+            className="settings-input"
+            type="text"
+            value={guild2Draft}
+            onChange={(e) => setGuild2Draft(e.target.value)}
+            onBlur={() => {
+              const trimmed = guild2Draft.trim();
+              if (trimmed !== settings.enemyGuildName2) {
+                patch({ enemyGuildName2: trimmed });
+              }
+            }}
+            placeholder="El Bravos"
+          />
+        </SettingField>
+        <SettingField
+          label="Terceira guild"
+          hint="Usada no poll e na aba Damage (ex. Nofear). Tab ou clique fora para salvar."
+        >
+          <input
+            className="settings-input"
+            type="text"
+            value={guild3Draft}
+            onChange={(e) => setGuild3Draft(e.target.value)}
+            onBlur={() => {
+              const trimmed = guild3Draft.trim();
+              if (trimmed !== settings.enemyGuildName3) {
+                patch({ enemyGuildName3: trimmed });
+              }
+            }}
+            placeholder="Nofear"
           />
         </SettingField>
       </SettingsSection>
@@ -2027,7 +2680,8 @@ export function App() {
     lastUpdated: string | null;
   } | null>(null);
   const [syncingImages, setSyncingImages] = useState(false);
-  const [enemyOnlyView, setEnemyOnlyView] = useState<EnemyOnlyView>("status");
+  const [enemyOnlyView, setEnemyOnlyView] =
+    useState<EnemyOnlyView>("serverHunting");
   const [alertLogs, setAlertLogs] = useState<EnemyLogEntry[]>(() =>
     loadStoredEnemyLogs(),
   );
@@ -2039,6 +2693,18 @@ export function App() {
     useState<ServerHuntingStats>({ online: 0, hunting: 0, unique: 0 });
   const [serverHuntingFilter, setServerHuntingFilter] =
     useState<ServerHuntingFilter>("online");
+  const [enemyVocationFilter, setEnemyVocationFilter] = useState<
+    Set<VocationBucket>
+  >(() => new Set());
+  const [huntingVocationFilter, setHuntingVocationFilter] = useState<
+    Set<VocationBucket>
+  >(() => new Set());
+  const toggleEnemyVocation = useCallback((bucket: VocationBucket) => {
+    setEnemyVocationFilter((prev) => toggleVocationInSet(prev, bucket));
+  }, []);
+  const toggleHuntingVocation = useCallback((bucket: VocationBucket) => {
+    setHuntingVocationFilter((prev) => toggleVocationInSet(prev, bucket));
+  }, []);
   const [sseReconnecting, setSseReconnecting] = useState(false);
   const enemiesSnapshotRef = useRef<Map<string, EnemyMember> | null>(null);
   const pzlockIdsRef = useRef<Set<number> | null>(null);
@@ -2290,17 +2956,176 @@ export function App() {
     if (!onlyEnemy) setTab("rules");
   }
 
-  const tabItems: { id: TabId; label: string }[] = [
-    { id: "matches", label: "Matches ativos" },
-    { id: "enemies", label: "Status" },
-    { id: "serverHunting", label: "Server Hunting" },
-    { id: "serverScan", label: "Server Scan" },
-    { id: "pzlock", label: "Pz Lock" },
-    { id: "scan", label: "Scan" },
-    { id: "logs", label: "Logs" },
-    { id: "rules", label: "Regras" },
-    { id: "settings", label: "Settings" },
+  const tabItems: {
+    id: TabId;
+    label: React.ReactNode;
+    ariaLabel?: string;
+  }[] = [
+    {
+      id: "matches",
+      label: (
+        <>
+          <TabIconTag /> Matches ativos
+        </>
+      ),
+    },
+    {
+      id: "serverHunting",
+      label: (
+        <>
+          <TabIconGlobe /> Hunting
+        </>
+      ),
+    },
+    {
+      id: "serverScan",
+      label: (
+        <>
+          <TabIconGlobe /> Scan
+        </>
+      ),
+    },
+    {
+      id: "enemies",
+      label: (
+        <>
+          <TabIconUsers /> Enemy Status
+        </>
+      ),
+    },
+    {
+      id: "damage",
+      label: (
+        <>
+          <TabIconZap /> Damage
+        </>
+      ),
+    },
+    {
+      id: "scan",
+      label: (
+        <>
+          <TabIconSearch /> Scan
+        </>
+      ),
+    },
+    {
+      id: "logs",
+      label: (
+        <>
+          <TabIconScroll /> Logs
+        </>
+      ),
+    },
+    {
+      id: "rules",
+      label: (
+        <>
+          <TabIconSliders /> Regras
+        </>
+      ),
+    },
+    {
+      id: "pzlock",
+      label: (
+        <>
+          <TabIconShield /> Pz Lock
+        </>
+      ),
+    },
+    {
+      id: "settings",
+      label: <TabIconGear />,
+      ariaLabel: "Configurações",
+    },
   ];
+
+  const enemyOnlyTabs: {
+    id: EnemyOnlyView;
+    label: React.ReactNode;
+    ariaLabel?: string;
+  }[] = [
+    {
+      id: "serverHunting",
+      label: (
+        <>
+          <TabIconGlobe /> Hunting
+        </>
+      ),
+    },
+    {
+      id: "serverScan",
+      label: (
+        <>
+          <TabIconGlobe /> Scan
+        </>
+      ),
+    },
+    {
+      id: "status",
+      label: (
+        <>
+          <TabIconUsers /> Enemy Status
+        </>
+      ),
+    },
+    {
+      id: "damage",
+      label: (
+        <>
+          <TabIconZap /> Damage
+        </>
+      ),
+    },
+    {
+      id: "scan",
+      label: (
+        <>
+          <TabIconSearch /> Scan
+        </>
+      ),
+    },
+    {
+      id: "logs",
+      label: (
+        <>
+          <TabIconScroll /> Logs
+        </>
+      ),
+    },
+    {
+      id: "pzlock",
+      label: (
+        <>
+          <TabIconShield /> Pz Lock
+        </>
+      ),
+    },
+    {
+      id: "settings",
+      label: <TabIconGear />,
+      ariaLabel: "Configurações",
+    },
+  ];
+
+  const tabCountBadge = (id: TabId | EnemyOnlyView) => {
+    if (id === "matches" && matches.length > 0) {
+      return <span className="badge">{matches.length}</span>;
+    }
+    if (
+      (id === "enemies" || id === "status") &&
+      enemyOnlineCount > 0
+    ) {
+      return <span className="badge">{enemyOnlineCount}</span>;
+    }
+    if (id === "serverHunting" && serverHuntingCount > 0) {
+      return <span className="badge">{serverHuntingCount}</span>;
+    }
+    if (id === "pzlock" && pzlockCount > 0) {
+      return <span className="badge">{pzlockCount}</span>;
+    }
+    return null;
+  };
 
   return (
     <div className="app">
@@ -2318,58 +3143,33 @@ export function App() {
 
       {onlyEnemy ? (
         <nav className="tabs">
-          {(
-            [
-              ["status", "Status"],
-              ["serverHunting", "Server Hunting"],
-              ["serverScan", "Server Scan"],
-              ["pzlock", "Pz Lock"],
-              ["scan", "Scan"],
-              ["logs", "Logs"],
-              ["settings", "Settings"],
-            ] as const
-          ).map(([id, label]) => (
+          {enemyOnlyTabs.map(({ id, label, ariaLabel }) => (
             <button
               key={id}
               type="button"
               className={enemyOnlyView === id ? "tab active" : "tab"}
+              aria-label={ariaLabel}
+              title={ariaLabel}
               onClick={() => setEnemyOnlyView(id)}
             >
               {label}
-              {id === "status" && enemyOnlineCount > 0 ? (
-                <span className="badge">{enemyOnlineCount}</span>
-              ) : null}
-              {id === "serverHunting" && serverHuntingCount > 0 ? (
-                <span className="badge">{serverHuntingCount}</span>
-              ) : null}
-              {id === "pzlock" && pzlockCount > 0 ? (
-                <span className="badge">{pzlockCount}</span>
-              ) : null}
+              {tabCountBadge(id)}
             </button>
           ))}
         </nav>
       ) : (
         <nav className="tabs">
-          {tabItems.map(({ id, label }) => (
+          {tabItems.map(({ id, label, ariaLabel }) => (
             <button
               key={id}
               type="button"
               className={tab === id ? "tab active" : "tab"}
+              aria-label={ariaLabel}
+              title={ariaLabel}
               onClick={() => setTab(id)}
             >
               {label}
-              {id === "matches" && matches.length > 0 ? (
-                <span className="badge">{matches.length}</span>
-              ) : null}
-              {id === "enemies" && enemyOnlineCount > 0 ? (
-                <span className="badge">{enemyOnlineCount}</span>
-              ) : null}
-              {id === "serverHunting" && serverHuntingCount > 0 ? (
-                <span className="badge">{serverHuntingCount}</span>
-              ) : null}
-              {id === "pzlock" && pzlockCount > 0 ? (
-                <span className="badge">{pzlockCount}</span>
-              ) : null}
+              {tabCountBadge(id)}
             </button>
           ))}
         </nav>
@@ -2398,16 +3198,20 @@ export function App() {
       )}
 
       {onlyEnemy && enemyOnlyView === "status" && (
-        <section className="panel">
-          <StatusPanelHeading
-            guildName={settings?.enemyGuildName ?? ""}
+        <section className="panel panel--enemy-status">
+          <EnemyStatusPanel
             enemies={enemies}
-          />
-          <EnemyStatusTable
-            enemies={enemies}
-            guildName={settings?.enemyGuildName ?? ""}
+            settings={settings}
+            vocationFilter={enemyVocationFilter}
             pzlocks={pzlocks}
+            onVocationToggle={toggleEnemyVocation}
           />
+        </section>
+      )}
+
+      {onlyEnemy && enemyOnlyView === "damage" && (
+        <section className="panel panel--damage">
+          <DamagePanel enemies={enemies} settings={settings} />
         </section>
       )}
 
@@ -2416,6 +3220,8 @@ export function App() {
           <ServerHuntingPanelHeading
             stats={serverHuntingStats}
             players={serverHuntingPlayers}
+            activeBuckets={huntingVocationFilter}
+            onVocationToggle={toggleHuntingVocation}
           />
           <div className="filter-row" role="tablist" aria-label="Filtro">
             {(
@@ -2442,6 +3248,7 @@ export function App() {
           <ServerHuntingTable
             players={serverHuntingPlayers}
             filter={serverHuntingFilter}
+            vocationFilter={huntingVocationFilter}
             pzlocks={pzlocks}
           />
         </section>
@@ -2503,16 +3310,20 @@ export function App() {
       {onlyEnemy && enemyOnlyView === "settings" && settingsPanel}
 
       {!onlyEnemy && tab === "enemies" && (
-        <section className="panel">
-          <StatusPanelHeading
-            guildName={settings?.enemyGuildName ?? ""}
+        <section className="panel panel--enemy-status">
+          <EnemyStatusPanel
             enemies={enemies}
-          />
-          <EnemyStatusTable
-            enemies={enemies}
-            guildName={settings?.enemyGuildName ?? ""}
+            settings={settings}
+            vocationFilter={enemyVocationFilter}
             pzlocks={pzlocks}
+            onVocationToggle={toggleEnemyVocation}
           />
+        </section>
+      )}
+
+      {!onlyEnemy && tab === "damage" && (
+        <section className="panel panel--damage">
+          <DamagePanel enemies={enemies} settings={settings} />
         </section>
       )}
 
@@ -2521,6 +3332,8 @@ export function App() {
           <ServerHuntingPanelHeading
             stats={serverHuntingStats}
             players={serverHuntingPlayers}
+            activeBuckets={huntingVocationFilter}
+            onVocationToggle={toggleHuntingVocation}
           />
           <div className="filter-row" role="tablist" aria-label="Filtro">
             {(
@@ -2547,6 +3360,7 @@ export function App() {
           <ServerHuntingTable
             players={serverHuntingPlayers}
             filter={serverHuntingFilter}
+            vocationFilter={huntingVocationFilter}
             pzlocks={pzlocks}
           />
         </section>

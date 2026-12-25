@@ -22,9 +22,41 @@ fi
 DB="data/aldeia-trader.db"
 BACKUP_DIR="data/backups"
 mkdir -p "$BACKUP_DIR"
+COOKIE_JAR=""
+
+load_dashboard_password() {
+  if [[ -n "${DASHBOARD_PASSWORD:-}" ]]; then return 0; fi
+  if [[ -f .env ]]; then
+    local line val
+    line="$(grep -E '^DASHBOARD_PASSWORD=' .env | tail -1 || true)"
+    if [[ -n "$line" ]]; then
+      val="${line#DASHBOARD_PASSWORD=}"
+      val="${val%\"}"
+      val="${val#\"}"
+      val="${val%\'}"
+      val="${val#\'}"
+      DASHBOARD_PASSWORD="$val"
+    fi
+  fi
+}
+
+api_login_for_curl() {
+  load_dashboard_password
+  [[ -n "${DASHBOARD_PASSWORD:-}" ]] || return 0
+  export DASHBOARD_PASSWORD
+  COOKIE_JAR="$(mktemp)"
+  curl -sf -c "$COOKIE_JAR" -b "$COOKIE_JAR" -X POST \
+    -H "Content-Type: application/json" \
+    -d "$(node -e "console.log(JSON.stringify({password:process.env.DASHBOARD_PASSWORD}))")" \
+    "http://127.0.0.1:3847/api/auth/login" >/dev/null 2>&1 || true
+}
 
 read_scan_api() {
-  curl -sf "$SCAN_META_URL" 2>/dev/null | node -e "
+  local curl_args=()
+  if [[ -n "${COOKIE_JAR:-}" ]]; then
+    curl_args=(-b "$COOKIE_JAR" -c "$COOKIE_JAR")
+  fi
+  curl -sf "${curl_args[@]}" "$SCAN_META_URL" 2>/dev/null | node -e "
     let d = '';
     process.stdin.on('data', (c) => { d += c; });
     process.stdin.on('end', () => {
@@ -46,7 +78,10 @@ scan_count_api() {
 
 SCORES_BEFORE_API=0
 if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
+  api_login_for_curl
   SCORES_BEFORE_API="$(scan_count_api)"
+  rm -f "${COOKIE_JAR:-}"
+  COOKIE_JAR=""
 fi
 
 echo "==> Parando $SERVICE_NAME"
@@ -95,6 +130,7 @@ if [[ "$HTTP" != "200" ]]; then
   exit 1
 fi
 
+api_login_for_curl
 read -r SCORES_AFTER_API VISIBLE_AFTER <<< "$(read_scan_api | awk '{print $1, $2}')"
 
 echo "==> Scan alt_scores (API): antes=$SCORES_BEFORE_API depois=$SCORES_AFTER_API visíveis=$VISIBLE_AFTER"
@@ -103,6 +139,11 @@ if [[ "$SCORES_BEFORE_API" -gt 0 && "$SCORES_AFTER_API" -eq 0 ]]; then
   exit 1
 fi
 
-curl -s "$SCAN_META_URL" | head -c 500 || true
+if [[ -n "${COOKIE_JAR:-}" ]]; then
+  curl -s -b "$COOKIE_JAR" "$SCAN_META_URL" | head -c 500 || true
+else
+  curl -s "$SCAN_META_URL" | head -c 500 || true
+fi
+rm -f "${COOKIE_JAR:-}"
 echo ""
 echo "Deploy concluído."

@@ -124,6 +124,7 @@ export function parseWhoIsOnlineFromHtml(html: string): OnlinePlayerRow[] {
 export function guildPageUrl(guildName: string): string {
   const url = new URL(`${BASE}/guilds.php`);
   url.searchParams.set("name", guildName);
+  url.searchParams.set("world", "all");
   return url.toString();
 }
 

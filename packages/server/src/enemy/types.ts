@@ -58,6 +58,7 @@ export interface ServerHuntingStats {
 }
 
 export interface EnemyMember {
+  guildName: string;
   name: string;
   rank: string;
   title: string | null;
@@ -76,4 +77,5 @@ export interface EnemyMember {
   updatedAt: string;
   inRoster: boolean;
   offRosterAt: string | null;
+  magicLevel: number | null;
 }

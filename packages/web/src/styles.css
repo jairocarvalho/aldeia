@@ -157,6 +157,15 @@ body {
   background: #1e2d42;
 }
 
+.tab-icon {
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+
+.tab:has(> .tab-icon:only-child) {
+  padding: 0.5rem 0.65rem;
+}
+
 .filter-row {
   display: flex;
   flex-wrap: wrap;
@@ -235,43 +244,63 @@ body {
 .vocation-stats {
   display: inline-flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.4rem;
   margin-left: auto;
 }
 
 .vocation-stat {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.25rem 0.5rem;
+  gap: 0.22rem;
+  padding: 0.15rem 0.38rem;
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.18);
   border: 1px solid var(--border);
   color: var(--text);
-  font-size: 0.82rem;
+  font-size: 0.76rem;
   font-variant-numeric: tabular-nums;
+  font-family: inherit;
+}
+
+button.vocation-stat {
+  margin: 0;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+button.vocation-stat:hover {
+  border-color: var(--accent-dim);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.vocation-stat--active,
+button.vocation-stat[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #1e2d42;
 }
 
 .th-voc,
 .td-voc {
-  width: 2.25rem;
+  width: 2rem;
   text-align: center;
-  padding-left: 0.35rem;
-  padding-right: 0.35rem;
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
 }
 
 .vocation-cell-icon {
   display: block;
   margin: 0 auto;
-  width: 24px;
-  height: 24px;
+  width: 16px;
+  height: 16px;
   object-fit: contain;
   image-rendering: pixelated;
 }
 
 .vocation-stat__icon {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   object-fit: contain;
   flex-shrink: 0;
   image-rendering: crisp-edges;
@@ -352,6 +381,236 @@ body {
   .grid-2 {
     grid-template-columns: 1fr;
   }
+}
+
+.enemy-status-page-title {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.enemy-status-grid {
+  gap: 1rem 1.25rem;
+  align-items: start;
+}
+
+.enemy-guild-column {
+  min-width: 0;
+}
+
+.enemy-status-grid .enemy-guild-column:not(:last-child) {
+  border-right: 1px solid var(--border);
+  padding-right: 1.25rem;
+}
+
+@media (max-width: 900px) {
+  .enemy-status-grid .enemy-guild-column:not(:last-child) {
+    border-right: none;
+    padding-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1rem;
+    margin-bottom: 0.25rem;
+  }
+}
+
+.guild-status-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+
+.guild-status-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.guild-status-title a:hover {
+  color: var(--accent);
+}
+
+.panel-heading-row--guild {
+  margin-bottom: 0.45rem;
+}
+
+.panel-heading-row--guild .vocation-stats {
+  margin-left: 0;
+}
+
+.status-pills--stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+}
+
+.enemy-status-table {
+  font-size: 0.8rem;
+}
+
+.enemy-status-table th,
+.enemy-status-table td {
+  padding: 0.32rem 0.35rem;
+}
+
+.enemy-status-table .th-level,
+.enemy-status-table .th-level + td,
+.enemy-status-table td.th-level {
+  width: 2.25rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.enemy-status-table .pill {
+  font-size: 0.62rem;
+  padding: 0.08rem 0.35rem;
+  margin-left: 0;
+}
+
+.enemy-status-table .pill-levelup {
+  white-space: nowrap;
+}
+
+.enemy-status-name {
+  max-width: 10rem;
+}
+
+.enemy-status-name-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+}
+
+.enemy-status-name-line a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.enemy-status-name__icon {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.enemy-status-name .pill-off-roster {
+  display: block;
+  margin: 0.15rem 0 0;
+  width: fit-content;
+}
+
+.enemy-status-events {
+  white-space: nowrap;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.damage-grid {
+  margin-top: 0.65rem;
+}
+
+.damage-guild-column {
+  min-width: 0;
+}
+
+.damage-grid .damage-guild-column:not(:last-child) {
+  border-right: 1px solid var(--border);
+  padding-right: 1rem;
+}
+
+@media (max-width: 1100px) {
+  .damage-grid .damage-guild-column:not(:last-child) {
+    border-right: none;
+    padding-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1rem;
+    margin-bottom: 0.25rem;
+  }
+}
+
+.damage-intro {
+  margin: 0 0 0.5rem;
+  max-width: 52rem;
+}
+
+.damage-guild-title {
+  margin: 0 0 0.35rem;
+}
+
+.damage-mage-count {
+  margin: 0 0 0.45rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.damage-table {
+  font-size: 0.78rem;
+}
+
+.damage-table th,
+.damage-table td {
+  padding: 0.28rem 0.3rem;
+}
+
+.damage-sd-cell {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 0.72rem;
+}
+
+.damage-guild-totals {
+  margin-top: 0.65rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+
+.damage-guild-totals--above {
+  margin-top: 0;
+  margin-bottom: 0.55rem;
+  padding-top: 0;
+  padding-bottom: 0.55rem;
+  border-top: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.damage-guild-totals__title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+
+.damage-guild-totals__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.damage-guild-totals__grid dt {
+  font-size: 0.68rem;
+  color: var(--muted);
+  margin: 0;
+}
+
+.damage-guild-totals__grid dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+}
+
+.damage-missing-ml {
+  margin: 0.4rem 0 0;
 }
 
 table {

@@ -21,6 +21,7 @@ import {
   applyEnemyPollSnapshot,
   listEnemyMembers,
   runEnemyMemberMigrations,
+  syncMagicLevelsFromHighscores,
   type EnemyPollAlerts,
 } from "./enemyMembers.js";
 import {
@@ -286,6 +287,8 @@ export interface AppSettings {
   pollIntervalSeconds: number;
   jitterSeconds: number;
   enemyGuildName: string;
+  enemyGuildName2: string;
+  enemyGuildName3: string;
   onlyEnemyList: boolean;
   scanEnabled: boolean;
   serverScanEnabled: boolean;
@@ -298,7 +301,11 @@ export interface AppSettings {
 export { listAltScoresForSubject };
 export type { AltScoreRow } from "./scan.js";
 
-export { listEnemyMembers, applyEnemyPollSnapshot };
+export {
+  listEnemyMembers,
+  applyEnemyPollSnapshot,
+  syncMagicLevelsFromHighscores,
+};
 export type { EnemyMember, EnemyPollAlerts };
 
 export function getSettings(): AppSettings {
@@ -312,6 +319,8 @@ export function getSettings(): AppSettings {
     pollIntervalSeconds: parseInt(map.pollIntervalSeconds ?? "75", 10),
     jitterSeconds: parseInt(map.jitterSeconds ?? "15", 10),
     enemyGuildName: map.enemyGuildName ?? "Exercito Vermelho",
+    enemyGuildName2: map.enemyGuildName2 ?? "El Bravos",
+    enemyGuildName3: map.enemyGuildName3 ?? "Nofear",
     onlyEnemyList: map.onlyEnemyList !== "false",
     scanEnabled: map.scanEnabled !== "false",
     serverScanEnabled: map.serverScanEnabled !== "false",
@@ -345,6 +354,12 @@ export function patchSettings(
   }
   if (partial.enemyGuildName !== undefined) {
     upsert.run("enemyGuildName", partial.enemyGuildName.trim());
+  }
+  if (partial.enemyGuildName2 !== undefined) {
+    upsert.run("enemyGuildName2", partial.enemyGuildName2.trim());
+  }
+  if (partial.enemyGuildName3 !== undefined) {
+    upsert.run("enemyGuildName3", partial.enemyGuildName3.trim());
   }
   if (partial.onlyEnemyList !== undefined) {
     upsert.run("onlyEnemyList", partial.onlyEnemyList ? "true" : "false");
@@ -579,6 +594,7 @@ export type { EnemyAlertLogRow };
 export { processEnemyPzlockFromDeaths, type EnemyPzlockEntry };
 
 export function syncEnemiesFromPoll(
+  guildName: string,
   roster: GuildMemberRow[],
   onlinePlayers: OnlinePlayerRow[],
   powergamers: PowerGamerRow[],
@@ -586,6 +602,7 @@ export function syncEnemiesFromPoll(
 ): EnemyPollAlerts {
   return applyEnemyPollSnapshot(
     db,
+    guildName,
     roster,
     onlinePlayers,
     powergamers,
