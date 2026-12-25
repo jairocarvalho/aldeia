@@ -37,7 +37,6 @@ import {
 import {
   computeSdDamage74OnPlayer,
   isDruidVocation,
-  isMageVocation,
   isPaladinVocation,
   isSorcererVocation,
   PALADIN_SD_MIN_MAGIC_LEVEL,
@@ -271,6 +270,38 @@ function configuredEnemyStatusGuilds(settings: AppSettings | null): string[] {
   pushUniqueGuild(cols, seen, settings?.enemyGuildName ?? "");
   pushUniqueGuild(cols, seen, settings?.enemyGuildName2 ?? "");
   return cols;
+}
+
+function guildUsesGlobalServerScan(
+  guildName: string,
+  settings: AppSettings | null,
+): boolean {
+  const g2 = settings?.enemyGuildName2?.trim();
+  if (!g2) return false;
+  return guildName.trim().toLowerCase() === g2.toLowerCase();
+}
+
+/** Server Scan (aba Scan) usa sempre este world no whoisonline. */
+const SERVER_SCAN_WORLD = "Trimera";
+
+function pickScanResultList(r: {
+  results: AltScanCandidate[];
+  historicalResults?: AltScanCandidate[];
+}): AltScanCandidate[] {
+  return r.results.length > 0 ? r.results : (r.historicalResults ?? r.results);
+}
+
+function filterScanRowsByQuery(
+  rows: AltScanCandidate[],
+  query: string,
+): AltScanCandidate[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return rows;
+  return rows.filter(
+    (c) =>
+      c.subjectName.toLowerCase().includes(q) ||
+      c.candidateName.toLowerCase().includes(q),
+  );
 }
 
 function configuredDamageGuilds(settings: AppSettings | null): string[] {
@@ -679,12 +710,16 @@ function rosterDamageMembers(members: EnemyMember[]): EnemyMember[] {
           magicLevel: m.magicLevel,
         }),
     )
-    .sort((a, b) => b.level - a.level);
+    .sort((a, b) => {
+      if (a.online !== b.online) return a.online ? -1 : 1;
+      return b.level - a.level;
+    });
 }
 
 function buildMageDamageRows(members: EnemyMember[]): {
   rows: MageDamageRow[];
   totals: { min: number; max: number; avg: number };
+  onlineTotals: { min: number; max: number; avg: number };
   missingMl: number;
   sorcerers: number;
   druids: number;
@@ -694,6 +729,9 @@ function buildMageDamageRows(members: EnemyMember[]): {
   let totalMin = 0;
   let totalMax = 0;
   let totalAvg = 0;
+  let onlineMin = 0;
+  let onlineMax = 0;
+  let onlineAvg = 0;
   let missingMl = 0;
   let sorcerers = 0;
   let druids = 0;
@@ -711,11 +749,17 @@ function buildMageDamageRows(members: EnemyMember[]): {
     totalMin += damage.min;
     totalMax += damage.max;
     totalAvg += damage.avg;
+    if (member.online) {
+      onlineMin += damage.min;
+      onlineMax += damage.max;
+      onlineAvg += damage.avg;
+    }
     return { member, damage };
   });
   return {
     rows,
     totals: { min: totalMin, max: totalMax, avg: totalAvg },
+    onlineTotals: { min: onlineMin, max: onlineMax, avg: onlineAvg },
     missingMl,
     sorcerers,
     druids,
@@ -730,8 +774,15 @@ function DamageGuildColumn({
   guildName: string;
   members: EnemyMember[];
 }) {
-  const { rows, totals, missingMl, sorcerers, druids, paladins } =
-    buildMageDamageRows(members);
+  const {
+    rows,
+    totals,
+    onlineTotals,
+    missingMl,
+    sorcerers,
+    druids,
+    paladins,
+  } = buildMageDamageRows(members);
 
   return (
     <div className="damage-guild-column">
@@ -748,7 +799,7 @@ function DamageGuildColumn({
       ) : (
         <>
           <p className="muted small damage-mage-count">
-            {sorcerers} S · {druids} D · {paladins} P · {rows.length} SD
+            {sorcerers} MS · {druids} ED · {paladins} RP · {rows.length} SD
           </p>
           <div className="damage-guild-totals damage-guild-totals--above">
             <div className="damage-guild-totals__title">
@@ -774,20 +825,42 @@ function DamageGuildColumn({
               </p>
             ) : null}
           </div>
+          <div className="damage-guild-totals damage-guild-totals--above damage-guild-totals--online">
+            <div className="damage-guild-totals__title">Online</div>
+            <dl className="damage-guild-totals__grid">
+              <div>
+                <dt>Mín</dt>
+                <dd>{formatSdNumber(onlineTotals.min)}</dd>
+              </div>
+              <div>
+                <dt>Médio</dt>
+                <dd>{formatSdNumber(Math.round(onlineTotals.avg))}</dd>
+              </div>
+              <div>
+                <dt>Máx</dt>
+                <dd>{formatSdNumber(onlineTotals.max)}</dd>
+              </div>
+            </dl>
+          </div>
           <table className="table table-compact damage-table">
           <thead>
             <tr>
               <th>Nome</th>
               <th className="th-level">Lv</th>
               <th className="th-level">ML</th>
-              <th title="Dano SD em jogador (50% do monstro, 7.4)">SD</th>
+              <th title="Dano SD em jogador (50% do monstro, 7.4)">
+                SD (min/max)
+              </th>
             </tr>
           </thead>
           <tbody>
             {rows.map(({ member, damage }) => {
               const vocSprite = vocationSpriteUrl(member.vocation);
               return (
-                <tr key={`${member.guildName}:${member.name}`}>
+                <tr
+                  key={`${member.guildName}:${member.name}`}
+                  className={member.online ? "row-enemy-online" : undefined}
+                >
                   <td className="enemy-status-name">
                     <span className="enemy-status-name-line">
                       <a
@@ -1112,7 +1185,33 @@ function formatPzlockRemaining(pzlockUntil: string, now: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-function EnemyPzlockTable({ pzlocks }: { pzlocks: EnemyPzlockEntry[] }) {
+function killerGuildByName(enemies: EnemyMember[]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const e of enemies) {
+    map.set(e.name.toLowerCase(), e.guildName);
+  }
+  return map;
+}
+
+function pzlocksForGuild(
+  active: EnemyPzlockEntry[],
+  guildName: string,
+  killerGuild: Map<string, string>,
+): EnemyPzlockEntry[] {
+  const guildKey = guildName.trim().toLowerCase();
+  return active.filter((p) => {
+    const g = killerGuild.get(p.killerName.toLowerCase());
+    return (g ?? "").trim().toLowerCase() === guildKey;
+  });
+}
+
+function EnemyPzlockTable({
+  pzlocks,
+  guildName,
+}: {
+  pzlocks: EnemyPzlockEntry[];
+  guildName?: string;
+}) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -1125,8 +1224,15 @@ function EnemyPzlockTable({ pzlocks }: { pzlocks: EnemyPzlockEntry[] }) {
   if (active.length === 0) {
     return (
       <p className="muted">
-        Nenhum inimigo em Pz lock agora. Kills em jogadores (Latest Deaths) da
-        guild aparecem aqui por 15 minutos.
+        Nenhum inimigo
+        {guildName ? (
+          <>
+            {" "}
+            em <strong>{guildName}</strong>
+          </>
+        ) : null}{" "}
+        em Pz lock agora. Kills em jogadores (Latest Deaths) da guild aparecem
+        aqui por {Math.round(ENEMY_PZLOCK_MS / 60_000)} minutos.
       </p>
     );
   }
@@ -1167,6 +1273,69 @@ function EnemyPzlockTable({ pzlocks }: { pzlocks: EnemyPzlockEntry[] }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+function EnemyPzlockPanel({
+  pzlocks,
+  settings,
+  enemies,
+}: {
+  pzlocks: EnemyPzlockEntry[];
+  settings: AppSettings | null;
+  enemies: EnemyMember[];
+}) {
+  const guildColumns = configuredEnemyStatusGuilds(settings);
+  const killerGuild = useMemo(
+    () => killerGuildByName(enemies),
+    [enemies],
+  );
+  const guildListLabel =
+    guildColumns.length > 0 ? guildColumns.join(" · ") : "—";
+
+  return (
+    <>
+      <h2>
+        Pz Lock Now
+        <span className="muted small">
+          {" "}
+          · {Math.round(ENEMY_PZLOCK_MS / 60_000)} min após kill em jogador
+        </span>
+      </h2>
+      <p className="muted small">
+        Fonte:{" "}
+        <a href="https://aldeiaonline.com/deaths.php" target="_blank" rel="noreferrer">
+          Latest Deaths
+        </a>
+        . Kills feitas por membros das guilds inimigas ({guildListLabel}).
+      </p>
+      {guildColumns.length > 1 ? (
+        <div className="grid-2 enemy-status-grid">
+          {guildColumns.map((guildName) => {
+            const list = pzlocksForGuild(pzlocks, guildName, killerGuild);
+            return (
+              <div key={guildName} className="enemy-guild-column">
+                <h3 className="guild-status-title">
+                  <a
+                    href={guildPageHref(guildName)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {guildName}
+                  </a>
+                </h3>
+                <EnemyPzlockTable pzlocks={list} guildName={guildName} />
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <EnemyPzlockTable
+          pzlocks={pzlocks}
+          guildName={guildColumns[0]}
+        />
+      )}
+    </>
   );
 }
 
@@ -1585,6 +1754,195 @@ function isScanCandidateStrong(c: AltScanCandidate): boolean {
   );
 }
 
+function ScanSubjectAccordionItem({
+  subject,
+  candidates,
+  subtitle,
+  open,
+  onToggle,
+  multiWorld,
+}: {
+  subject: string;
+  candidates: AltScanCandidate[];
+  subtitle?: React.ReactNode;
+  open: boolean;
+  onToggle: () => void;
+  multiWorld: boolean;
+}) {
+  const top = candidates[0];
+  const topStrong = top != null && isScanCandidateStrong(top);
+  return (
+    <li
+      className={
+        topStrong
+          ? "scan-accordion__item scan-accordion__item--strong"
+          : "scan-accordion__item"
+      }
+    >
+      <button
+        type="button"
+        className="scan-accordion__trigger"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <span className="scan-accordion__subject">
+          <span className="scan-accordion__subject-line">
+            {subject}
+            {subtitle ? (
+              <span className="scan-accordion__subject-meta muted small">
+                {subtitle}
+              </span>
+            ) : null}
+          </span>
+          {multiWorld && top?.world ? (
+            <span className="muted small"> · {top.world}</span>
+          ) : null}
+        </span>
+        <span className="scan-accordion__preview">
+          {top ? (
+            <>
+              <span className="scan-accordion__alt-name">{top.candidateName}</span>
+              <span className="scan-accordion__pct">{top.confidencePct}%</span>
+              {candidates.length > 1 ? (
+                <span className="muted small scan-accordion__more">
+                  +{candidates.length - 1} alt
+                  {candidates.length - 1 === 1 ? "" : "s"}
+                </span>
+              ) : null}
+            </>
+          ) : (
+            <span className="muted small">Nenhum alt</span>
+          )}
+        </span>
+        <span className="scan-accordion__chevron muted small" aria-hidden>
+          {open ? "▾" : "▸"}
+        </span>
+      </button>
+      {open ? (
+        <div className="scan-accordion__panel">
+          {candidates.length > 0 ? (
+            <ScanAltCandidatesTable candidates={candidates} />
+          ) : (
+            <p className="muted small scan-accordion__empty">
+              Nenhuma correlação para este personagem ainda.
+            </p>
+          )}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function candidatesForSubject(
+  rows: AltScanCandidate[],
+  subjectName: string,
+): AltScanCandidate[] {
+  const list = rows.filter(
+    (c) => c.subjectName.toLowerCase() === subjectName.toLowerCase(),
+  );
+  list.sort((a, b) => b.confidencePct - a.confidencePct);
+  return list;
+}
+
+function EnemyScanGuildColumn({
+  guildName,
+  members,
+  rows,
+  dataSourceLabel,
+  expandedSubjects,
+  onToggleSubject,
+  multiWorld,
+}: {
+  guildName: string;
+  members: EnemyMember[];
+  rows: AltScanCandidate[];
+  dataSourceLabel?: string;
+  expandedSubjects: Set<string>;
+  onToggleSubject: (guildName: string, subject: string) => void;
+  multiWorld: boolean;
+}) {
+  const roster = useMemo(
+    () =>
+      members
+        .filter((m) => m.inRoster !== false)
+        .sort((a, b) => {
+          const aC = candidatesForSubject(rows, a.name);
+          const bC = candidatesForSubject(rows, b.name);
+          const aN = aC.length;
+          const bN = bC.length;
+          if (aN !== bN) return bN - aN;
+          const aTop = aC[0]?.confidencePct ?? 0;
+          const bTop = bC[0]?.confidencePct ?? 0;
+          if (aTop !== bTop) return bTop - aTop;
+          return b.level - a.level;
+        }),
+    [members, rows],
+  );
+
+  const withAlts = roster.filter(
+    (m) => candidatesForSubject(rows, m.name).length > 0,
+  ).length;
+
+  if (roster.length === 0) {
+    return (
+      <div className="enemy-scan-guild-column">
+        <h3 className="guild-status-title">
+          <a href={guildPageHref(guildName)} target="_blank" rel="noreferrer">
+            {guildName}
+          </a>
+        </h3>
+        <p className="muted small">Nenhum membro no roster.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="enemy-scan-guild-column">
+      <div className="enemy-scan-guild-head">
+        <h3 className="guild-status-title">
+          <a href={guildPageHref(guildName)} target="_blank" rel="noreferrer">
+            {guildName}
+          </a>
+        </h3>
+        <span className="muted small enemy-scan-guild-stats">
+          {dataSourceLabel ? (
+            <>
+              <span className="enemy-scan-source">{dataSourceLabel}</span>
+              {" · "}
+            </>
+          ) : null}
+          {roster.length} monitorados · {withAlts} com alt
+        </span>
+      </div>
+      <ul className="scan-accordion scan-accordion--guild">
+        {roster.map((member) => {
+          const candidates = candidatesForSubject(rows, member.name);
+          const key = `${guildName}:${member.name}`;
+          const open = expandedSubjects.has(key);
+          return (
+            <ScanSubjectAccordionItem
+              key={key}
+              subject={member.name}
+              candidates={candidates}
+              subtitle={
+                <>
+                  Lv {member.level}
+                  {member.online ? (
+                    <span className="pill pill-online-inline">Online</span>
+                  ) : null}
+                </>
+              }
+              open={open}
+              onToggle={() => onToggleSubject(guildName, member.name)}
+              multiWorld={multiWorld}
+            />
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function ScanAltCandidatesTable({
   candidates,
 }: {
@@ -1798,24 +2156,33 @@ type ScanAltPanelMode = "enemy" | "server";
 
 function ScanAltPanel({
   mode = "enemy",
+  layout = "default",
+  settings = null,
   enemies,
   scanEnabled,
   serverScanEnabled = true,
   scanPollIntervalSeconds,
   lastScanAt,
+  lastServerScanAt = null,
   setError,
 }: {
   mode?: ScanAltPanelMode;
+  layout?: "default" | "enemyGuilds";
+  settings?: AppSettings | null;
   enemies: EnemyMember[];
   scanEnabled: boolean;
   serverScanEnabled?: boolean;
   scanPollIntervalSeconds: number;
   lastScanAt: string | null;
+  lastServerScanAt?: string | null;
   setError: (m: string | null) => void;
 }) {
   const isServer = mode === "server";
   const featureEnabled = isServer ? serverScanEnabled : scanEnabled;
   const [rows, setRows] = useState<import("./api.js").AltScanCandidate[]>([]);
+  const [serverScanRows, setServerScanRows] = useState<
+    import("./api.js").AltScanCandidate[]
+  >([]);
   const [monitoredCount, setMonitoredCount] = useState(0);
   const [enemyRosterCount, setEnemyRosterCount] = useState(0);
   const [watchlist, setWatchlist] = useState<
@@ -1836,22 +2203,38 @@ function ScanAltPanel({
     scanMinConfidence: number;
     filterStats: import("./api.js").ScanFilterStats;
   } | null>(null);
-  const [worldFilter, setWorldFilter] = useState("");
-  const [worldOptions, setWorldOptions] = useState<string[]>([]);
-  const multiWorld =
-    isServer &&
-    (worldOptions.length > 1 ||
-      new Set(rows.map((r) => r.world)).size > 1);
+  const enemyGuildLayout = !isServer && layout === "enemyGuilds";
+  const enemyGuildColumns = enemyGuildLayout
+    ? configuredEnemyStatusGuilds(settings)
+    : [];
 
-  const filteredRows = useMemo(() => {
-    const q = monitoradoFilter.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter(
-      (c) =>
-        c.subjectName.toLowerCase().includes(q) ||
-        c.candidateName.toLowerCase().includes(q),
-    );
-  }, [rows, monitoradoFilter]);
+  const multiWorld =
+    !isServer && new Set(rows.map((r) => r.world)).size > 1;
+
+  const filteredRows = useMemo(
+    () => filterScanRowsByQuery(rows, monitoradoFilter),
+    [rows, monitoradoFilter],
+  );
+
+  const scanRowsForGuild = useCallback(
+    (guildName: string): AltScanCandidate[] => {
+      const useGlobal =
+        enemyGuildLayout &&
+        guildUsesGlobalServerScan(guildName, settings) &&
+        serverScanEnabled;
+      const source =
+        useGlobal && serverScanRows.length > 0 ? serverScanRows : rows;
+      return filterScanRowsByQuery(source, monitoradoFilter);
+    },
+    [
+      enemyGuildLayout,
+      settings,
+      serverScanEnabled,
+      serverScanRows,
+      rows,
+      monitoradoFilter,
+    ],
+  );
 
   const groupedByMonitorado = useMemo(() => {
     const map = new Map<string, AltScanCandidate[]>();
@@ -1877,71 +2260,122 @@ function ScanAltPanel({
     });
   }
 
+  function toggleGuildSubject(guildName: string, subject: string) {
+    toggleMonitorado(`${guildName}:${subject}`);
+  }
+
   const load = useCallback(() => {
     if (!featureEnabled) return;
-    const req = isServer
-      ? api.getServerScanAll({
-          includeStored: showStored,
-          world: worldFilter.trim() || undefined,
-        })
-      : api.getScanAll({ includeStored: showStored });
 
-    void req
+    if (isServer) {
+      void api
+        .getServerScanAll({
+          includeStored: showStored,
+          world: SERVER_SCAN_WORLD,
+        })
+        .then((r) => {
+          setRows(pickScanResultList(r));
+          setServerScanRows([]);
+          setScanMeta({
+            canonicalWorld: r.canonicalWorld,
+            scanMinConfidence: r.scanMinConfidence,
+            filterStats: r.filterStats,
+          });
+          setMonitoredCount(r.monitoredCount);
+          if (r.persistence) {
+            setPersistence({
+              altScoresCount: r.persistence.altScoresCount,
+              swapEventsCount: r.persistence.swapEventsCount,
+            });
+          }
+        })
+        .catch(() => {
+          setRows([]);
+          setServerScanRows([]);
+          setScanMeta(null);
+          setMonitoredCount(0);
+        });
+      return;
+    }
+
+    if (enemyGuildLayout && serverScanEnabled) {
+      void Promise.all([
+        api.getScanAll({ includeStored: showStored }),
+        api.getServerScanAll({ includeStored: showStored }),
+      ])
+        .then(([enemyRes, serverRes]) => {
+          setRows(pickScanResultList(enemyRes));
+          setServerScanRows(pickScanResultList(serverRes));
+          setScanMeta({
+            canonicalWorld: enemyRes.canonicalWorld,
+            scanMinConfidence: enemyRes.scanMinConfidence,
+            filterStats: enemyRes.filterStats,
+          });
+          setMonitoredCount(enemyRes.monitoredCount);
+          setEnemyRosterCount(enemyRes.enemyRosterCount);
+          setWatchlist(enemyRes.watchlist);
+          if (enemyRes.persistence) {
+            setPersistence({
+              altScoresCount: enemyRes.persistence.altScoresCount,
+              swapEventsCount: enemyRes.persistence.swapEventsCount,
+            });
+          }
+        })
+        .catch(() => {
+          setRows([]);
+          setServerScanRows([]);
+          setScanMeta(null);
+          setMonitoredCount(enemies.length);
+          setEnemyRosterCount(enemies.length);
+          setWatchlist([]);
+        });
+      return;
+    }
+
+    void api
+      .getScanAll({ includeStored: showStored })
       .then((r) => {
-        const list =
-          r.results.length > 0
-            ? r.results
-            : (r.historicalResults ?? r.results);
-        setRows(list);
+        setRows(pickScanResultList(r));
+        setServerScanRows([]);
         setScanMeta({
           canonicalWorld: r.canonicalWorld,
           scanMinConfidence: r.scanMinConfidence,
           filterStats: r.filterStats,
         });
         setMonitoredCount(r.monitoredCount);
-        if (!isServer && "enemyRosterCount" in r) {
-          setEnemyRosterCount(r.enemyRosterCount);
-          setWatchlist(r.watchlist);
-        }
+        setEnemyRosterCount(r.enemyRosterCount);
+        setWatchlist(r.watchlist);
         if (r.persistence) {
           setPersistence({
             altScoresCount: r.persistence.altScoresCount,
             swapEventsCount: r.persistence.swapEventsCount,
           });
-          if (isServer && "worldSnapshots" in r.persistence) {
-            const worlds = [
-              ...new Set(
-                r.persistence.worldSnapshots.map((s) => s.world).filter(Boolean),
-              ),
-            ].sort((a, b) => a.localeCompare(b, "pt-BR"));
-            setWorldOptions(worlds);
-          }
         }
       })
       .catch(() => {
         setRows([]);
+        setServerScanRows([]);
         setScanMeta(null);
-        setMonitoredCount(isServer ? 0 : enemies.length);
-        if (!isServer) {
-          setEnemyRosterCount(enemies.length);
-          setWatchlist([]);
-        }
+        setMonitoredCount(enemies.length);
+        setEnemyRosterCount(enemies.length);
+        setWatchlist([]);
       });
   }, [
     featureEnabled,
     isServer,
+    enemyGuildLayout,
+    serverScanEnabled,
     showStored,
     enemies.length,
-    worldFilter,
   ]);
 
   useEffect(() => {
     load();
-  }, [load, lastScanAt, showStored]);
+  }, [load, lastScanAt, lastServerScanAt, showStored]);
 
   const scanHeading = (
     <div className="panel-heading-row">
-      <h2>Scan</h2>
+      <h2>{enemyGuildLayout ? "Enemy Scan" : "Scan"}</h2>
       {!isServer && featureEnabled ? (
         <button
           type="button"
@@ -1982,22 +2416,10 @@ function ScanAltPanel({
           setError={setError}
         />
       ) : null}
-      {isServer && worldOptions.length > 0 ? (
-        <label className="scan-monitorado-filter">
-          <span className="muted small">World</span>
-          <select
-            className="settings-input"
-            value={worldFilter}
-            onChange={(e) => setWorldFilter(e.target.value)}
-          >
-            <option value="">Todos</option>
-            {worldOptions.map((w) => (
-              <option key={w} value={w}>
-                {w}
-              </option>
-            ))}
-          </select>
-        </label>
+      {isServer ? (
+        <p className="muted small scan-world-fixed">
+          World: <strong>{SERVER_SCAN_WORLD}</strong>
+        </p>
       ) : null}
       <div className="scan-results-head">
         <h3 className="scan-results-title">Correlações detectadas</h3>
@@ -2008,8 +2430,8 @@ function ScanAltPanel({
       <p className="muted small">
         {isServer ? (
           <>
-            Monitorando <strong>{monitoredCount}</strong> personagens
-            acumulados no whoisonline (servidor inteiro)
+            Monitorando <strong>{monitoredCount}</strong> personagens em{" "}
+            <strong>{SERVER_SCAN_WORLD}</strong> (whoisonline)
           </>
         ) : (
           <>
@@ -2036,7 +2458,7 @@ function ScanAltPanel({
           </>
         ) : null}
       </p>
-      {rows.length === 0 ? (
+      {rows.length === 0 && !enemyGuildLayout ? (
         <div className="scan-empty-hint">
           {persistence && persistence.altScoresCount > 0 && scanMeta ? (
             <>
@@ -2090,80 +2512,82 @@ function ScanAltPanel({
         </div>
       ) : (
         <>
+          {enemyGuildLayout ? (
+            <p className="muted small enemy-scan-intro">
+              Um painel por guild (Settings 1 e 2): expanda cada personagem do
+              roster para ver possíveis alts e confiança.
+            </p>
+          ) : null}
           <label className="scan-monitorado-filter">
-            <span className="muted small">Monitorado ou possível alt</span>
+            <span className="muted small">
+              {enemyGuildLayout ? "Filtrar personagem" : "Monitorado ou possível alt"}
+            </span>
             <input
               type="text"
               className="settings-input"
-              placeholder="Filtrar monitorado ou alt…"
+              placeholder={
+                enemyGuildLayout
+                  ? "Nome no roster…"
+                  : "Filtrar monitorado ou alt…"
+              }
               value={monitoradoFilter}
               onChange={(e) => setMonitoradoFilter(e.target.value)}
             />
           </label>
-          {groupedByMonitorado.length === 0 ? (
+          {enemyGuildLayout ? (
+            enemyGuildColumns.length === 0 ? (
+              <p className="muted">Configure as guilds 1 e 2 em Settings.</p>
+            ) : (
+              <div className="grid-2 enemy-scan-grid">
+                {enemyGuildColumns.map((guildName) => {
+                  const globalCol = guildUsesGlobalServerScan(
+                    guildName,
+                    settings,
+                  );
+                  const useGlobalData =
+                    globalCol &&
+                    serverScanEnabled &&
+                    serverScanRows.length > 0;
+                  return (
+                    <EnemyScanGuildColumn
+                      key={guildName}
+                      guildName={guildName}
+                      members={enemiesForGuild(enemies, guildName)}
+                      rows={scanRowsForGuild(guildName)}
+                      dataSourceLabel={
+                        useGlobalData
+                          ? "Scan global (whoisonline)"
+                          : globalCol
+                            ? "Scan enemy (fallback)"
+                            : "Scan enemy"
+                      }
+                      expandedSubjects={expandedSubjects}
+                      onToggleSubject={toggleGuildSubject}
+                      multiWorld={
+                        useGlobalData &&
+                        new Set(serverScanRows.map((r) => r.world)).size > 1
+                      }
+                    />
+                  );
+                })}
+              </div>
+            )
+          ) : groupedByMonitorado.length === 0 ? (
             <p className="muted small">
               Nenhuma linha para “{monitoradoFilter.trim()}”.
             </p>
           ) : (
             <ul className="scan-accordion">
-              {groupedByMonitorado.map(([subject, candidates]) => {
-                const top = candidates[0];
-                if (!top) return null;
-                const open = expandedSubjects.has(subject);
-                const topStrong = isScanCandidateStrong(top);
-                return (
-                  <li
-                    key={subject}
-                    className={
-                      topStrong
-                        ? "scan-accordion__item scan-accordion__item--strong"
-                        : "scan-accordion__item"
-                    }
-                  >
-                    <button
-                      type="button"
-                      className="scan-accordion__trigger"
-                      aria-expanded={open}
-                      onClick={() => toggleMonitorado(subject)}
-                    >
-                      <span className="scan-accordion__subject">
-                        {subject}
-                        {multiWorld && top.world ? (
-                          <span className="muted small">
-                            {" "}
-                            · {top.world}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="scan-accordion__preview">
-                        <span className="scan-accordion__alt-name">
-                          {top.candidateName}
-                        </span>
-                        <span className="scan-accordion__pct">
-                          {top.confidencePct}%
-                        </span>
-                        {candidates.length > 1 ? (
-                          <span className="muted small scan-accordion__more">
-                            +{candidates.length - 1} alt
-                            {candidates.length - 1 === 1 ? "" : "s"}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span
-                        className="scan-accordion__chevron muted small"
-                        aria-hidden
-                      >
-                        {open ? "▾" : "▸"}
-                      </span>
-                    </button>
-                    {open ? (
-                      <div className="scan-accordion__panel">
-                        <ScanAltCandidatesTable candidates={candidates} />
-                      </div>
-                    ) : null}
-                  </li>
-                );
-              })}
+              {groupedByMonitorado.map(([subject, candidates]) => (
+                <ScanSubjectAccordionItem
+                  key={subject}
+                  subject={subject}
+                  candidates={candidates}
+                  open={expandedSubjects.has(subject)}
+                  onToggle={() => toggleMonitorado(subject)}
+                  multiWorld={multiWorld}
+                />
+              ))}
             </ul>
           )}
         </>
@@ -2195,12 +2619,7 @@ type EnemyOnlyView =
 
 function AppTitle({ onlyEnemy }: { onlyEnemy: boolean }) {
   if (onlyEnemy) {
-    return (
-      <h1 className="app-title">
-        <span className="badge badge-brand">Nofear</span>
-        <span className="app-title__suffix">Enemy List</span>
-      </h1>
-    );
+    return <h1 className="app-title">Nofear</h1>;
   }
   return <h1>{TITLE_BAZAAR}</h1>;
 }
@@ -3019,18 +3438,18 @@ export function App() {
       ),
     },
     {
-      id: "damage",
-      label: (
-        <>
-          <TabIconZap /> Damage
-        </>
-      ),
-    },
-    {
       id: "scan",
       label: (
         <>
           <TabIconSearch /> Scan
+        </>
+      ),
+    },
+    {
+      id: "damage",
+      label: (
+        <>
+          <TabIconZap /> Damage
         </>
       ),
     },
@@ -3054,7 +3473,7 @@ export function App() {
       id: "pzlock",
       label: (
         <>
-          <TabIconShield /> Pz Lock
+          <TabIconShield /> Pz Lock Now
         </>
       ),
     },
@@ -3095,18 +3514,18 @@ export function App() {
       ),
     },
     {
-      id: "damage",
+      id: "scan",
       label: (
         <>
-          <TabIconZap /> Damage
+          <TabIconSearch /> Enemy Scan
         </>
       ),
     },
     {
-      id: "scan",
+      id: "damage",
       label: (
         <>
-          <TabIconSearch /> Scan
+          <TabIconZap /> Damage
         </>
       ),
     },
@@ -3122,7 +3541,7 @@ export function App() {
       id: "pzlock",
       label: (
         <>
-          <TabIconShield /> Pz Lock
+          <TabIconShield /> Pz Lock Now
         </>
       ),
     },
@@ -3280,22 +3699,12 @@ export function App() {
       )}
 
       {onlyEnemy && enemyOnlyView === "pzlock" && (
-        <section className="panel">
-          <h2>
-            Pz Lock
-            <span className="muted small">
-              {" "}
-              · {Math.round(ENEMY_PZLOCK_MS / 60_000)} min após kill em jogador
-            </span>
-          </h2>
-          <p className="muted small">
-            Fonte:{" "}
-            <a href="https://aldeiaonline.com/deaths.php" target="_blank" rel="noreferrer">
-              Latest Deaths
-            </a>
-            . Só kills feitas por membros da guild (perfil do killer no site).
-          </p>
-          <EnemyPzlockTable pzlocks={pzlocks} />
+        <section className="panel panel--pzlock">
+          <EnemyPzlockPanel
+            pzlocks={pzlocks}
+            settings={settings}
+            enemies={enemies}
+          />
         </section>
       )}
 
@@ -3314,12 +3723,16 @@ export function App() {
       )}
 
       {onlyEnemy && enemyOnlyView === "scan" && (
-        <section className="panel">
+        <section className="panel panel--enemy-scan">
           <ScanAltPanel
+            layout="enemyGuilds"
+            settings={settings}
             enemies={enemies}
             scanEnabled={scanEnabled}
+            serverScanEnabled={serverScanEnabled}
             scanPollIntervalSeconds={settings?.scanPollIntervalSeconds ?? 37}
             lastScanAt={scanStatus?.lastScanAt ?? null}
+            lastServerScanAt={serverScanStatus?.lastScanAt ?? null}
             setError={setError}
           />
         </section>
@@ -3392,22 +3805,12 @@ export function App() {
       )}
 
       {!onlyEnemy && tab === "pzlock" && (
-        <section className="panel">
-          <h2>
-            Pz Lock
-            <span className="muted small">
-              {" "}
-              · {Math.round(ENEMY_PZLOCK_MS / 60_000)} min após kill em jogador
-            </span>
-          </h2>
-          <p className="muted small">
-            Fonte:{" "}
-            <a href="https://aldeiaonline.com/deaths.php" target="_blank" rel="noreferrer">
-              Latest Deaths
-            </a>
-            . Só kills feitas por membros da guild (perfil do killer no site).
-          </p>
-          <EnemyPzlockTable pzlocks={pzlocks} />
+        <section className="panel panel--pzlock">
+          <EnemyPzlockPanel
+            pzlocks={pzlocks}
+            settings={settings}
+            enemies={enemies}
+          />
         </section>
       )}
 

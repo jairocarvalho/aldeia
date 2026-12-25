@@ -583,6 +583,18 @@ button.vocation-stat[aria-pressed="true"] {
   border-bottom: 1px solid var(--border);
 }
 
+.damage-guild-totals--online {
+  margin-bottom: 0.55rem;
+  background: rgba(93, 206, 138, 0.06);
+  border-radius: 6px;
+  padding: 0.45rem 0.5rem 0.5rem;
+  border-bottom: none;
+}
+
+.damage-guild-totals--online .damage-guild-totals__title {
+  color: #8fe0a8;
+}
+
 .damage-guild-totals__title {
   font-size: 0.78rem;
   font-weight: 600;
@@ -1189,6 +1201,74 @@ button.danger {
 
 .scan-accordion__item--strong .scan-accordion__trigger {
   background: rgba(61, 156, 245, 0.06);
+}
+
+.enemy-scan-grid {
+  margin-top: 0.65rem;
+  align-items: start;
+}
+
+.enemy-scan-grid .enemy-scan-guild-column:not(:last-child) {
+  border-right: 1px solid var(--border);
+  padding-right: 1rem;
+}
+
+@media (max-width: 1100px) {
+  .enemy-scan-grid .enemy-scan-guild-column:not(:last-child) {
+    border-right: none;
+    padding-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1rem;
+    margin-bottom: 0.25rem;
+  }
+}
+
+.enemy-scan-guild-column {
+  min-width: 0;
+}
+
+.enemy-scan-guild-head {
+  margin-bottom: 0.5rem;
+}
+
+.enemy-scan-guild-stats {
+  display: block;
+  margin-top: 0.2rem;
+}
+
+.enemy-scan-source {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.scan-accordion__subject-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.scan-accordion__subject-meta {
+  font-weight: 400;
+}
+
+.scan-accordion--guild .scan-accordion__trigger {
+  font-size: 0.82rem;
+}
+
+.pill-online-inline {
+  display: inline-block;
+  font-size: 0.62rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 4px;
+  background: #1a3d2a;
+  color: #8fe0a8;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.scan-accordion__empty {
+  margin: 0.35rem 0.5rem 0.65rem;
 }
 
 .scan-accordion-table {

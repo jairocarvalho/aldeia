@@ -134,7 +134,7 @@ export interface ScanWatchlistEntry {
 }
 
 export const TITLE_BAZAAR = "Aldeia Trade Bazaar";
-export const TITLE_ENEMY_ONLY = "Nofear Enemy list";
+export const TITLE_ENEMY_ONLY = "Nofear";
 
 export interface ServerOnlinePlayer {
   name: string;
