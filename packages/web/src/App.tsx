@@ -143,6 +143,17 @@ function TabIconZap() {
   );
 }
 
+/** Atividade por período */
+function TabIconActivity() {
+  return (
+    <svg {...tabIconProps()}>
+      <path d="M18 20V10" />
+      <path d="M12 20V4" />
+      <path d="M6 20v-6" />
+    </svg>
+  );
+}
+
 /** Scan de personagens (watchlist) */
 function TabIconSearch() {
   return (
@@ -955,6 +966,459 @@ function DamagePanel({
               key={guildName}
               guildName={guildName}
               members={enemiesForGuild(enemies, guildName)}
+            />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function formatPlayerHours(playerSeconds: number): string {
+  if (playerSeconds <= 0) return "0";
+  const h = playerSeconds / 3600;
+  return h >= 10 ? h.toFixed(0) : h.toFixed(1);
+}
+
+function emptyGuildPeriodStats(): import("./api.js").GuildPeriodActivityStats {
+  return {
+    playerSeconds: 0,
+    avgOnline: 0,
+    samples: 0,
+    sharePct: 0,
+    isLeader: false,
+  };
+}
+
+type ActivityPeriod = import("./api.js").ActivityPeriod;
+type ActivePeriodFilter = "all" | ActivityPeriod;
+type ActiveWindowDays = 7 | 14 | 30;
+type ActiveGuildSort = "settings" | "playerHours" | "avgOnline";
+
+function currentActivityPeriodInSp(): ActivityPeriod {
+  const hour = parseInt(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "America/Sao_Paulo",
+      hour: "numeric",
+      hour12: false,
+    }).format(new Date()),
+    10,
+  );
+  if (hour < 6) return "dawn";
+  if (hour < 12) return "morning";
+  if (hour < 18) return "afternoon";
+  return "night";
+}
+
+function activePeriodsToShow(
+  report: import("./api.js").GuildActivityReport,
+  filter: ActivePeriodFilter,
+): ActivityPeriod[] {
+  if (filter === "all") return report.periods;
+  return [filter];
+}
+
+function guildActivitySortScore(
+  report: import("./api.js").GuildActivityReport,
+  guildName: string,
+  periods: ActivityPeriod[],
+  sort: ActiveGuildSort,
+): number {
+  if (sort === "settings") return 0;
+  const stats = report.byGuild[guildName];
+  if (!stats) return 0;
+  if (sort === "playerHours") {
+    return periods.reduce((sum, p) => sum + stats[p].playerSeconds, 0);
+  }
+  const withSamples = periods.filter((p) => stats[p].samples > 0);
+  if (withSamples.length === 0) return 0;
+  return (
+    withSamples.reduce((sum, p) => sum + stats[p].avgOnline, 0) /
+    withSamples.length
+  );
+}
+
+function emptyGuildActivityReport(
+  guilds: string[],
+): import("./api.js").GuildActivityReport {
+  const emptyPeriods = (): Record<
+    import("./api.js").ActivityPeriod,
+    import("./api.js").GuildPeriodActivityStats
+  > => ({
+    dawn: emptyGuildPeriodStats(),
+    morning: emptyGuildPeriodStats(),
+    afternoon: emptyGuildPeriodStats(),
+    night: emptyGuildPeriodStats(),
+  });
+  return {
+    timezone: "America/Sao_Paulo",
+    windowDays: 7,
+    periodLabels: {
+      dawn: "Madrugada",
+      morning: "Manhã",
+      afternoon: "Tarde",
+      night: "Noite",
+    },
+    periods: ["dawn", "morning", "afternoon", "night"],
+    guilds,
+    leadersByPeriod: {
+      dawn: null,
+      morning: null,
+      afternoon: null,
+      night: null,
+    },
+    byGuild: Object.fromEntries(guilds.map((g) => [g, emptyPeriods()])),
+  };
+}
+
+function ActiveGuildColumn({
+  guildName,
+  report,
+  periodsToShow,
+  minSamples,
+  hideLowSamples,
+  currentPeriod,
+}: {
+  guildName: string;
+  report: import("./api.js").GuildActivityReport;
+  periodsToShow: ActivityPeriod[];
+  minSamples: number;
+  hideLowSamples: boolean;
+  currentPeriod: ActivityPeriod;
+}) {
+  const stats = report.byGuild[guildName];
+  if (!stats) return null;
+
+  const visiblePeriods = periodsToShow.filter((period) => {
+    if (!hideLowSamples) return true;
+    return stats[period].samples >= minSamples;
+  });
+
+  const totalSamples = periodsToShow.reduce(
+    (n, p) => n + stats[p].samples,
+    0,
+  );
+
+  return (
+    <div className="damage-guild-column active-guild-column">
+      <h3 className="guild-status-title damage-guild-title">
+        <a href={guildPageHref(guildName)} target="_blank" rel="noreferrer">
+          {guildName}
+        </a>
+      </h3>
+      {totalSamples === 0 ? (
+        <p className="muted small">
+          Coletando dados — aguarde ciclos do poll da enemy list.
+        </p>
+      ) : visiblePeriods.length === 0 ? (
+        <p className="muted small">
+          Nenhum período com ≥{minSamples} amostras na janela.
+        </p>
+      ) : (
+        <table className="table table-compact active-period-table">
+          <thead>
+            <tr>
+              <th>Período</th>
+              <th className="th-level" title="Média de concurrentes nas amostras">
+                Méd
+              </th>
+              <th className="th-level" title="Soma estimada de tempo-online (player-horas)">
+                P-h
+              </th>
+              <th className="th-level">%</th>
+              <th className="th-level" title="Número de amostras do poll">
+                n
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {visiblePeriods.map((period) => {
+              const row = stats[period];
+              const lowSample = row.samples > 0 && row.samples < minSamples;
+              return (
+                <tr
+                  key={period}
+                  className={
+                    row.isLeader
+                      ? "row-active-period-leader"
+                      : lowSample
+                        ? "row-active-low-samples"
+                        : period === currentPeriod
+                          ? "row-active-period-now"
+                          : undefined
+                  }
+                >
+                  <td>
+                    {report.periodLabels[period]}
+                    {period === currentPeriod ? (
+                      <span className="pill pill-active-now">Agora</span>
+                    ) : null}
+                    {row.isLeader ? (
+                      <span className="pill pill-active-leader">Líder</span>
+                    ) : null}
+                    {lowSample ? (
+                      <span
+                        className="muted small"
+                        title={`Menos de ${minSamples} amostras — use com cautela`}
+                      >
+                        {" "}
+                        · poucas amostras
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="th-level">{row.avgOnline.toFixed(1)}</td>
+                  <td className="th-level">
+                    {formatPlayerHours(row.playerSeconds)}
+                  </td>
+                  <td className="th-level">{row.sharePct.toFixed(0)}%</td>
+                  <td className="th-level muted">{row.samples}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function ActivePanel({
+  settings,
+  pollIntervalSeconds,
+  lastPollAt,
+}: {
+  settings: AppSettings | null;
+  pollIntervalSeconds: number;
+  lastPollAt: string | null;
+}) {
+  const guilds = configuredDamageGuilds(settings);
+  const [report, setReport] = useState<import("./api.js").GuildActivityReport | null>(
+    null,
+  );
+  const [loading, setLoading] = useState(false);
+  const [windowDays, setWindowDays] = useState<ActiveWindowDays>(7);
+  const [periodFilter, setPeriodFilter] = useState<ActivePeriodFilter>("all");
+  const [guildSort, setGuildSort] = useState<ActiveGuildSort>("settings");
+  const [minSamples, setMinSamples] = useState(5);
+  const [hideLowSamples, setHideLowSamples] = useState(false);
+  const currentPeriod = useMemo(() => currentActivityPeriodInSp(), []);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    void api
+      .getEnemyActivity({ days: windowDays })
+      .then(setReport)
+      .catch(() => setReport(null))
+      .finally(() => setLoading(false));
+  }, [windowDays]);
+
+  useEffect(() => {
+    load();
+  }, [load, lastPollAt]);
+
+  const effectiveReport = report ?? emptyGuildActivityReport(guilds);
+
+  const periodsForView = useMemo(
+    () => activePeriodsToShow(effectiveReport, periodFilter),
+    [effectiveReport, periodFilter],
+  );
+
+  const sortedGuilds = useMemo(() => {
+    if (guildSort === "settings") return guilds;
+    return [...guilds].sort(
+      (a, b) =>
+        guildActivitySortScore(
+          effectiveReport,
+          b,
+          periodsForView,
+          guildSort,
+        ) -
+        guildActivitySortScore(effectiveReport, a, periodsForView, guildSort),
+    );
+  }, [guilds, guildSort, effectiveReport, periodsForView]);
+
+  const hasAnySample =
+    report != null &&
+    report.guilds.some((g) =>
+      report.periods.some((p) => (report.byGuild[g]?.[p]?.samples ?? 0) > 0),
+    );
+
+  return (
+    <>
+      <div className="panel-heading-row">
+        <h2>Active</h2>
+        <button
+          type="button"
+          className="btn-ghost small"
+          onClick={() => load()}
+          disabled={loading}
+        >
+          Atualizar
+        </button>
+      </div>
+      <p className="muted small active-intro">
+        Atividade online por período (horário de Brasília): Madrugada 00–06,
+        Manhã 06–12, Tarde 12–18, Noite 18–24. Estimativa por amostras do poll
+        da enemy list (~{pollIntervalSeconds}s); não é log exato de login.
+        {lastPollAt ? (
+          <>
+            {" "}
+            · Último poll {formatWhen(lastPollAt)}
+          </>
+        ) : null}
+      </p>
+      <div className="active-filters">
+        <div className="active-filters__group" role="group" aria-label="Janela">
+          <span className="muted small active-filters__label">Janela</span>
+          <div className="filter-row active-filters__tabs">
+            {([7, 14, 30] as const).map((days) => (
+              <button
+                key={days}
+                type="button"
+                className={
+                  windowDays === days ? "tab tab--inline active" : "tab tab--inline"
+                }
+                onClick={() => setWindowDays(days)}
+              >
+                {days} dias
+              </button>
+            ))}
+          </div>
+        </div>
+        <div
+          className="active-filters__group"
+          role="group"
+          aria-label="Período do dia"
+        >
+          <span className="muted small active-filters__label">Período</span>
+          <div className="filter-row active-filters__tabs">
+            <button
+              type="button"
+              className={
+                periodFilter === "all"
+                  ? "tab tab--inline active"
+                  : "tab tab--inline"
+              }
+              onClick={() => setPeriodFilter("all")}
+            >
+              Todos
+            </button>
+            {effectiveReport.periods.map((period) => (
+              <button
+                key={period}
+                type="button"
+                className={
+                  periodFilter === period
+                    ? "tab tab--inline active"
+                    : "tab tab--inline"
+                }
+                onClick={() => setPeriodFilter(period)}
+              >
+                {effectiveReport.periodLabels[period]}
+                {period === currentPeriod ? " · agora" : ""}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="active-filters__group" role="group" aria-label="Ordenar">
+          <span className="muted small active-filters__label">Ordenar colunas</span>
+          <div className="filter-row active-filters__tabs">
+            {(
+              [
+                ["settings", "Settings"],
+                ["playerHours", "Mais P-h"],
+                ["avgOnline", "Maior média"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={
+                  guildSort === id ? "tab tab--inline active" : "tab tab--inline"
+                }
+                onClick={() => setGuildSort(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="active-filters__group active-filters__group--confidence">
+          <label className="active-filters__min">
+            <span className="muted small">Mín. amostras</span>
+            <select
+              className="settings-input settings-input--compact"
+              value={minSamples}
+              onChange={(e) => setMinSamples(Number(e.target.value))}
+            >
+              <option value={0}>0 (mostrar tudo)</option>
+              <option value={5}>5</option>
+              <option value={15}>15</option>
+              <option value={30}>30</option>
+            </select>
+          </label>
+          <label className="active-filters__check muted small">
+            <input
+              type="checkbox"
+              checked={hideLowSamples}
+              onChange={(e) => setHideLowSamples(e.target.checked)}
+            />
+            Ocultar abaixo do mínimo
+          </label>
+        </div>
+      </div>
+      {report && hasAnySample ? (
+        <div className="active-leaders-strip">
+          <span className="active-leaders-strip__title muted small">
+            Quem domina ({report.windowDays} dias
+            {periodFilter !== "all"
+              ? ` · ${report.periodLabels[periodFilter]}`
+              : ""}
+            ):
+          </span>
+          <div className="active-leaders-chips">
+            {periodsForView.map((period) => {
+              const leader = report.leadersByPeriod[period];
+              const leaderStats =
+                leader != null ? report.byGuild[leader]?.[period] : null;
+              const hideLeader =
+                hideLowSamples &&
+                leaderStats != null &&
+                leaderStats.samples < minSamples;
+              return (
+                <span
+                  key={period}
+                  className={
+                    period === currentPeriod
+                      ? "active-leader-chip active-leader-chip--now"
+                      : "active-leader-chip"
+                  }
+                >
+                  <span className="muted small">
+                    {report.periodLabels[period]}
+                  </span>{" "}
+                  <strong>{hideLeader ? "—" : (leader ?? "—")}</strong>
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+      {guilds.length === 0 ? (
+        <p className="muted">Configure as guilds em Settings.</p>
+      ) : !report && loading ? (
+        <p className="muted">Carregando…</p>
+      ) : (
+        <div className="grid-3 damage-grid active-grid">
+          {sortedGuilds.map((guildName) => (
+            <ActiveGuildColumn
+              key={guildName}
+              guildName={guildName}
+              report={effectiveReport}
+              periodsToShow={periodsForView}
+              minSamples={minSamples}
+              hideLowSamples={hideLowSamples}
+              currentPeriod={currentPeriod}
             />
           ))}
         </div>
@@ -2600,6 +3064,7 @@ type TabId =
   | "matches"
   | "enemies"
   | "damage"
+  | "active"
   | "serverHunting"
   | "serverScan"
   | "pzlock"
@@ -2610,6 +3075,7 @@ type TabId =
 type EnemyOnlyView =
   | "status"
   | "damage"
+  | "active"
   | "serverHunting"
   | "serverScan"
   | "pzlock"
@@ -3454,6 +3920,14 @@ export function App() {
       ),
     },
     {
+      id: "active",
+      label: (
+        <>
+          <TabIconActivity /> Active
+        </>
+      ),
+    },
+    {
       id: "logs",
       label: (
         <>
@@ -3526,6 +4000,14 @@ export function App() {
       label: (
         <>
           <TabIconZap /> Damage
+        </>
+      ),
+    },
+    {
+      id: "active",
+      label: (
+        <>
+          <TabIconActivity /> Active
         </>
       ),
     },
@@ -3659,6 +4141,16 @@ export function App() {
         </section>
       )}
 
+      {onlyEnemy && enemyOnlyView === "active" && (
+        <section className="panel panel--active">
+          <ActivePanel
+            settings={settings}
+            pollIntervalSeconds={settings?.pollIntervalSeconds ?? 75}
+            lastPollAt={status?.lastPollAt ?? null}
+          />
+        </section>
+      )}
+
       {onlyEnemy && enemyOnlyView === "serverHunting" && (
         <section className="panel">
           <ServerHuntingPanelHeading
@@ -3762,6 +4254,16 @@ export function App() {
       {!onlyEnemy && tab === "damage" && (
         <section className="panel panel--damage">
           <DamagePanel enemies={enemies} settings={settings} />
+        </section>
+      )}
+
+      {!onlyEnemy && tab === "active" && (
+        <section className="panel panel--active">
+          <ActivePanel
+            settings={settings}
+            pollIntervalSeconds={settings?.pollIntervalSeconds ?? 75}
+            lastPollAt={status?.lastPollAt ?? null}
+          />
         </section>
       )}
 

@@ -197,6 +197,26 @@ export interface ServerEnemyAlertLog {
 export const LEVEL_UP_BADGE_MS = 12 * 60 * 60 * 1000;
 export const ENEMY_PZLOCK_MS = 15 * 60 * 1000;
 
+export type ActivityPeriod = "dawn" | "morning" | "afternoon" | "night";
+
+export interface GuildPeriodActivityStats {
+  playerSeconds: number;
+  avgOnline: number;
+  samples: number;
+  sharePct: number;
+  isLeader: boolean;
+}
+
+export interface GuildActivityReport {
+  timezone: string;
+  windowDays: number;
+  periodLabels: Record<ActivityPeriod, string>;
+  periods: ActivityPeriod[];
+  guilds: string[];
+  leadersByPeriod: Record<ActivityPeriod, string | null>;
+  byGuild: Record<string, Record<ActivityPeriod, GuildPeriodActivityStats>>;
+}
+
 export interface EnemyPzlockEntry {
   id: number;
   killerName: string;
@@ -294,6 +314,10 @@ export const api = {
     ),
   getEnemyPzlocks: () =>
     request<{ pzlocks: EnemyPzlockEntry[] }>("/api/enemies/pzlock"),
+  getEnemyActivity: (options?: { days?: number }) => {
+    const days = options?.days ?? 7;
+    return request<GuildActivityReport>(`/api/enemies/activity?days=${days}`);
+  },
   getEnemyServerLogs: (limit = 200) =>
     request<{ logs: ServerEnemyAlertLog[] }>(
       `/api/enemies/logs?limit=${limit}`,

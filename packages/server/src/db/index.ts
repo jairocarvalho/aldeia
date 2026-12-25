@@ -75,6 +75,14 @@ import {
   updateScanWatchlistEntry,
   type ScanWatchlistEntry,
 } from "./scanWatchlist.js";
+import {
+  getGuildActivityReport,
+  pruneGuildActivityBuckets,
+  recordGuildActivitySamples,
+  runGuildActivityMigrations,
+  guildOnlineCountsForGuilds,
+  type GuildActivityReport,
+} from "./guildActivity.js";
 import type {
   EnemyMember,
   GuildMemberRow,
@@ -140,6 +148,7 @@ export function openDatabase(): Database.Database {
   runEnemyAlertLogMigrations(db);
   runScanMigrations(db);
   runScanWatchlistMigrations(db);
+  runGuildActivityMigrations(db);
 
   const insertSetting = db.prepare(
     "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
@@ -580,6 +589,38 @@ export type { ScanWatchlistEntry };
 export function listEnemies(): EnemyMember[] {
   return listEnemyMembers(db);
 }
+
+function configuredActivityGuilds(settings: AppSettings): string[] {
+  const seen = new Set<string>();
+  const cols: string[] = [];
+  for (const raw of [
+    settings.enemyGuildName,
+    settings.enemyGuildName2,
+    settings.enemyGuildName3,
+  ]) {
+    const g = raw.trim();
+    if (!g) continue;
+    const key = g.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cols.push(g);
+  }
+  return cols;
+}
+
+export function getEnemyActivityReport(windowDays = 7): GuildActivityReport {
+  return getGuildActivityReport(db, {
+    windowDays,
+    guilds: configuredActivityGuilds(getSettings()),
+  });
+}
+
+export {
+  recordGuildActivitySamples,
+  guildOnlineCountsForGuilds,
+  pruneGuildActivityBuckets,
+  type GuildActivityReport,
+};
 
 export function listEnemyPzlocks(): EnemyPzlockEntry[] {
   return listActiveEnemyPzlocks(db);

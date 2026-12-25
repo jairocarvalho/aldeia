@@ -17,6 +17,9 @@ import {
   getSettings,
   getServerHunting,
   listEnemies,
+  guildOnlineCountsForGuilds,
+  pruneGuildActivityBuckets,
+  recordGuildActivitySamples,
   syncEnemiesFromPoll,
   syncMagicLevelsFromHighscores,
   syncServerHuntingFromPoll,
@@ -159,9 +162,15 @@ export async function runEnemyPollCycle(): Promise<void> {
     );
   }
 
-  const pzlocks = listActiveEnemyPzlocks(db);
-
   const enemies = listEnemies();
+  recordGuildActivitySamples(
+    db,
+    guildOnlineCountsForGuilds(enemies, guildNames),
+    new Date(),
+  );
+  pruneGuildActivityBuckets(db, 35);
+
+  const pzlocks = listActiveEnemyPzlocks(db);
   emitEnemyStatus(enemies);
   emitEnemyPzlock(pzlocks);
   emitServerHunting(getServerHunting());

@@ -15,6 +15,7 @@ import {
   listEnemies,
   getServerHunting,
   listEnemyPzlocks,
+  getEnemyActivityReport,
   listEnemyServerLogs,
   getAltScores,
   getScanApiPayload,
@@ -150,6 +151,17 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/enemies/pzlock", async () => ({
     pzlocks: listEnemyPzlocks(),
   }));
+
+  app.get<{ Querystring: { days?: string } }>(
+    "/api/enemies/activity",
+    async (req) => {
+      const days = Math.min(
+        30,
+        Math.max(1, parseInt(req.query.days ?? "7", 10) || 7),
+      );
+      return getEnemyActivityReport(days);
+    },
+  );
 
   app.get<{ Querystring: { limit?: string } }>(
     "/api/enemies/logs",
