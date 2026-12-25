@@ -138,6 +138,7 @@ export async function fetchMagicLevelHighscores(): Promise<
 /** Pagina o highscore de ML até achar todos os nomes ou acabar páginas/linhas. */
 export async function fetchMagicLevelHighscoresForNames(
   targetNames: Iterable<string>,
+  options?: { vocation?: string },
 ): Promise<MagicLevelHighscoreRow[]> {
   const targets = new Set<string>();
   for (const raw of targetNames) {
@@ -146,11 +147,14 @@ export async function fetchMagicLevelHighscoresForNames(
   }
   if (targets.size === 0) return [];
 
+  const vocation = options?.vocation?.trim() || "all";
   const found = new Map<string, MagicLevelHighscoreRow>();
   let page = 1;
 
   while (page <= MAGIC_HIGHSCORE_MAX_PAGES && found.size < targets.size) {
-    const html = await fetchAldeiaPage(magicLevelHighscoresPageUrl(page));
+    const html = await fetchAldeiaPage(
+      magicLevelHighscoresPageUrl(page, vocation),
+    );
     const rows = parseMagicLevelHighscoresFromHtml(html);
     if (rows.length === 0) break;
 

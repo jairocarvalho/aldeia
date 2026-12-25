@@ -3,9 +3,15 @@ import {
   fetchGuildRoster,
   fetchMagicLevelHighscoresForNames,
 } from "../enemy/fetch.js";
-import { isMageVocation } from "../combat/sdDamage74.js";
+import {
+  isMageVocation,
+  isPaladinVocation,
+} from "../combat/sdDamage74.js";
 import { AldeiaFetchError } from "../http/aldeiaFetch.js";
-import type { EnemyPollAlerts } from "../db/enemyMembers.js";
+import {
+  runEnemyMemberMigrations,
+  type EnemyPollAlerts,
+} from "../db/enemyMembers.js";
 import {
   getDb,
   getSettings,
@@ -93,11 +99,13 @@ export async function runEnemyPollCycle(): Promise<void> {
     ReturnType<typeof processEnemyPzlockFromDeaths>
   >["newKills"] = [];
   const mageNames = new Set<string>();
+  const paladinNames = new Set<string>();
 
   for (const guildName of guildNames) {
     const { world, members } = await fetchGuildRoster(guildName);
     for (const m of members) {
       if (isMageVocation(m.vocation)) mageNames.add(m.name);
+      else if (isPaladinVocation(m.vocation)) paladinNames.add(m.name);
     }
     const guildAlerts = syncEnemiesFromPoll(
       guildName,
@@ -118,16 +126,32 @@ export async function runEnemyPollCycle(): Promise<void> {
     allPzlockKills.push(...pzlockAlerts.newKills);
   }
 
+  const mlTargetCount = mageNames.size + paladinNames.size;
   try {
-    const magicHighscores =
-      await fetchMagicLevelHighscoresForNames(mageNames);
-    syncMagicLevelsFromHighscores(
-      db,
-      magicHighscores.map((r) => ({
-        name: r.name,
-        magicLevel: r.magicLevel,
-      })),
+    runEnemyMemberMigrations(db);
+    const [fromMages, fromPaladins] = await Promise.all([
+      fetchMagicLevelHighscoresForNames(mageNames),
+      fetchMagicLevelHighscoresForNames(paladinNames, {
+        vocation: "paladin",
+      }),
+    ]);
+    const byName = new Map<string, { name: string; magicLevel: number }>();
+    for (const row of [...fromMages, ...fromPaladins]) {
+      const key = row.name.trim().toLowerCase();
+      if (!byName.has(key)) {
+        byName.set(key, { name: row.name, magicLevel: row.magicLevel });
+      }
+    }
+    const magicRows = [...byName.values()];
+    syncMagicLevelsFromHighscores(db, magicRows);
+    console.log(
+      `[enemyPoll] ML sync: mageTargets=${mageNames.size} paladinTargets=${paladinNames.size} found=${magicRows.length}`,
     );
+    if (mlTargetCount > 0 && magicRows.length === 0) {
+      console.warn(
+        "[enemyPoll] ML sync: nenhum nome encontrado no highscore (Cloudflare/cookie ou fora do ranking?)",
+      );
+    }
   } catch (err) {
     console.error(
       "[enemyPoll] Falha ao sincronizar ML do highscore:",

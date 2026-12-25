@@ -38,11 +38,15 @@ export function runEnemyMemberMigrations(database: Database.Database): void {
   if (!cols.some((c) => c.name === "off_roster_at")) {
     database.exec("ALTER TABLE enemy_members ADD COLUMN off_roster_at TEXT");
   }
-  if (!cols.some((c) => c.name === "magic_level")) {
-    database.exec("ALTER TABLE enemy_members ADD COLUMN magic_level INTEGER");
-  }
 
   migrateEnemyMembersGuildCompositePk(database);
+
+  const colsAfterPk = database
+    .prepare("PRAGMA table_info(enemy_members)")
+    .all() as { name: string }[];
+  if (!colsAfterPk.some((c) => c.name === "magic_level")) {
+    database.exec("ALTER TABLE enemy_members ADD COLUMN magic_level INTEGER");
+  }
 }
 
 function migrateEnemyMembersGuildCompositePk(

@@ -38,7 +38,10 @@ import {
   computeSdDamage74OnPlayer,
   isDruidVocation,
   isMageVocation,
+  isPaladinVocation,
   isSorcererVocation,
+  PALADIN_SD_MIN_MAGIC_LEVEL,
+  qualifiesForDamageTab,
 } from "./sdDamage74.js";
 
 function formatBrl(n: number): string {
@@ -666,9 +669,16 @@ type MageDamageRow = {
   damage: { min: number; max: number; avg: number } | null;
 };
 
-function rosterMages(members: EnemyMember[]): EnemyMember[] {
+function rosterDamageMembers(members: EnemyMember[]): EnemyMember[] {
   return members
-    .filter((m) => m.inRoster !== false && isMageVocation(m.vocation))
+    .filter(
+      (m) =>
+        m.inRoster !== false &&
+        qualifiesForDamageTab({
+          vocation: m.vocation,
+          magicLevel: m.magicLevel,
+        }),
+    )
     .sort((a, b) => b.level - a.level);
 }
 
@@ -678,17 +688,20 @@ function buildMageDamageRows(members: EnemyMember[]): {
   missingMl: number;
   sorcerers: number;
   druids: number;
+  paladins: number;
 } {
-  const mages = rosterMages(members);
+  const mages = rosterDamageMembers(members);
   let totalMin = 0;
   let totalMax = 0;
   let totalAvg = 0;
   let missingMl = 0;
   let sorcerers = 0;
   let druids = 0;
+  let paladins = 0;
   const rows: MageDamageRow[] = mages.map((member) => {
     if (isSorcererVocation(member.vocation)) sorcerers += 1;
     else if (isDruidVocation(member.vocation)) druids += 1;
+    else if (isPaladinVocation(member.vocation)) paladins += 1;
     const ml = member.magicLevel;
     if (ml == null) {
       missingMl += 1;
@@ -706,6 +719,7 @@ function buildMageDamageRows(members: EnemyMember[]): {
     missingMl,
     sorcerers,
     druids,
+    paladins,
   };
 }
 
@@ -716,7 +730,7 @@ function DamageGuildColumn({
   guildName: string;
   members: EnemyMember[];
 }) {
-  const { rows, totals, missingMl, sorcerers, druids } =
+  const { rows, totals, missingMl, sorcerers, druids, paladins } =
     buildMageDamageRows(members);
 
   return (
@@ -727,11 +741,14 @@ function DamageGuildColumn({
         </a>
       </h3>
       {rows.length === 0 ? (
-        <p className="muted small">Nenhum sorcerer/druid no roster.</p>
+        <p className="muted small">
+          Nenhum sorcerer/druid/paladin (ML≥{PALADIN_SD_MIN_MAGIC_LEVEL}) no
+          roster.
+        </p>
       ) : (
         <>
           <p className="muted small damage-mage-count">
-            {sorcerers} S · {druids} D · {rows.length} mages
+            {sorcerers} S · {druids} D · {paladins} P · {rows.length} SD
           </p>
           <div className="damage-guild-totals damage-guild-totals--above">
             <div className="damage-guild-totals__title">
@@ -837,16 +854,24 @@ function DamagePanel({
       <h2>Damage</h2>
       <p className="muted small damage-intro">
         Dano SD PvP estimado (Tibia 7.4): base 130–170 × (ML×3 + Lv×2) / 100,
-        com 50% do dano contra monstro. ML
-        via{" "}
+        com 50% do dano contra monstro. ML via highscores:{" "}
         <a
           href="https://aldeiaonline.com/highscores.php?world=all&type=8&vocation=all&perpage=100"
           target="_blank"
           rel="noreferrer"
         >
-          Highscores Magic Level
+          todas vocações
+        </a>{" "}
+        (mages) e{" "}
+        <a
+          href="https://aldeiaonline.com/highscores.php?world=all&type=8&vocation=paladin&perpage=100"
+          target="_blank"
+          rel="noreferrer"
+        >
+          paladins
         </a>
-        . Somente sorcerers e druids.
+        . Sorcerers/druids no roster; paladins só com ML ≥
+        {PALADIN_SD_MIN_MAGIC_LEVEL}.
       </p>
       {guilds.length === 0 ? (
         <p className="muted">Configure as guilds em Settings.</p>

@@ -109,6 +109,17 @@ curl -s http://127.0.0.1:3847/api/scan | head -c 400
 
 Campo `persistence.altScoresCount` = total no SQLite; `filterStats.visibleCount` / `results` = o que a UI lista (filtros de confiança e world).
 
+### Enemy / highscores (ML na aba Damage)
+
+O poll busca Magic Level em `aldeiaonline.com`. Se a VPS receber HTML de desafio Cloudflare, o sync de ML falha em silêncio no log (`[enemyPoll] Falha ao sincronizar ML` ou `nenhum nome encontrado`). Configure **`BAZAAR_COOKIE`** no `.env` do servidor (mesmo cookie de sessão do navegador no site) e reinicie o serviço.
+
+Verificação:
+
+```bash
+journalctl -u aldeia-trader -n 100 --no-pager | grep enemyPoll
+sqlite3 data/aldeia-trader.db "SELECT COUNT(*) FROM enemy_members WHERE magic_level IS NOT NULL;"
+```
+
 ### Restaurar backup
 
 Com o serviço parado:

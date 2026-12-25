@@ -26,11 +26,14 @@ function parseMagicLevel(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export function magicLevelHighscoresPageUrl(page: number): string {
+export function magicLevelHighscoresPageUrl(
+  page: number,
+  vocation = "all",
+): string {
   const url = new URL(`${BASE}/highscores.php`);
   url.searchParams.set("world", "all");
   url.searchParams.set("type", String(MAGIC_LEVEL_HIGHSCORE_TYPE));
-  url.searchParams.set("vocation", "all");
+  url.searchParams.set("vocation", vocation.trim() || "all");
   url.searchParams.set("perpage", "100");
   if (page > 1) url.searchParams.set("page", String(page));
   return url.toString();

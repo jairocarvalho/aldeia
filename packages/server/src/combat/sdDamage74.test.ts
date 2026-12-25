@@ -2,6 +2,7 @@ import {
   computeSdDamage74OnPlayer,
   computeSdDamage74Pve,
   magicPower74,
+  qualifiesForDamageTab,
 } from "./sdDamage74.js";
 
 function assert(cond: boolean, msg: string): void {
@@ -27,5 +28,34 @@ assert(pratPve.min === 375 && pratPve.max === 491, "Prat L71 ML49 PvE");
 
 const pratPvp = computeSdDamage74OnPlayer(71, 49);
 assert(pratPvp.min === 187 && pratPvp.max === 245, "Prat L71 ML49 PvP");
+
+assert(
+  qualifiesForDamageTab({
+    vocation: "Master Sorcerer",
+    magicLevel: null,
+  }),
+  "mage without ML still listed",
+);
+assert(
+  !qualifiesForDamageTab({
+    vocation: "Royal Paladin",
+    magicLevel: 14,
+  }),
+  "paladin ML14 excluded",
+);
+assert(
+  qualifiesForDamageTab({
+    vocation: "Royal Paladin",
+    magicLevel: 15,
+  }),
+  "paladin ML15 included",
+);
+assert(
+  !qualifiesForDamageTab({
+    vocation: "Royal Paladin",
+    magicLevel: null,
+  }),
+  "paladin without ML excluded",
+);
 
 console.log("sdDamage74.test ok");

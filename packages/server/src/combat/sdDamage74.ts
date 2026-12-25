@@ -4,6 +4,8 @@ export const SD_BASE_MAX = 170;
 /** Dano de ataque em jogador (PvP) = metade do PvE no 7.4 clássico. */
 export const SD_PVP_DAMAGE_FACTOR = 0.5;
 
+export const PALADIN_SD_MIN_MAGIC_LEVEL = 15;
+
 export function magicPower74(
   magicLevel: number,
   characterLevel: number,
@@ -22,6 +24,20 @@ export function isSorcererVocation(vocation: string): boolean {
 
 export function isDruidVocation(vocation: string): boolean {
   return vocation.toLowerCase().includes("druid");
+}
+
+export function isPaladinVocation(vocation: string): boolean {
+  return vocation.toLowerCase().includes("paladin");
+}
+
+export function qualifiesForDamageTab(member: {
+  vocation: string;
+  magicLevel: number | null | undefined;
+}): boolean {
+  if (isMageVocation(member.vocation)) return true;
+  if (!isPaladinVocation(member.vocation)) return false;
+  const ml = member.magicLevel;
+  return ml != null && ml >= PALADIN_SD_MIN_MAGIC_LEVEL;
 }
 
 export function computeSdDamage74Pve(
