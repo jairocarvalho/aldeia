@@ -7,6 +7,7 @@ import {
   parseWhoIsOnlineFromHtml,
   parsePowergamersFromHtml,
   parseDeathsFromHtml,
+  deathsPageUrl,
   powergamersPageUrl,
   WHO_IS_ONLINE_URL,
   DEATHS_URL,
@@ -71,6 +72,60 @@ export async function fetchAllPowergamers(): Promise<PowerGamerRow[]> {
 export async function fetchWhoIsOnlinePlayers(): Promise<OnlinePlayerRow[]> {
   const whoHtml = await fetchAldeiaPage(WHO_IS_ONLINE_URL);
   return parseWhoIsOnlineFromHtml(whoHtml);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function fetchDeathsPage(page: number): Promise<DeathRow[]> {
+  const html = await fetchAldeiaPage(deathsPageUrl(page));
+  return parseDeathsFromHtml(html);
+}
+
+/** Pagina deaths.php até linhas anteriores a cutoffIso (ou acabar paginação). */
+export async function fetchDeathsSince(
+  cutoffIso: string,
+  options?: { delayMs?: number },
+): Promise<DeathRow[]> {
+  const delayMs = options?.delayMs ?? 400;
+  const cutoffMs = Date.parse(cutoffIso);
+  if (!Number.isFinite(cutoffMs)) {
+    throw new Error("cutoffIso inválido");
+  }
+
+  const all: DeathRow[] = [];
+  const seen = new Set<string>();
+  let page = 1;
+  let maxPages = 1;
+
+  while (page <= maxPages) {
+    const html = await fetchAldeiaPage(deathsPageUrl(page));
+    maxPages = Math.max(maxPages, parseTotalPages(html));
+    const rows = parseDeathsFromHtml(html);
+    if (rows.length === 0) break;
+
+    let oldestOnPage = Number.POSITIVE_INFINITY;
+    for (const row of rows) {
+      const t = Date.parse(row.killedAt);
+      if (Number.isFinite(t) && t < oldestOnPage) oldestOnPage = t;
+
+      if (!Number.isFinite(t) || t < cutoffMs) continue;
+      const key = `${row.killerName}\0${row.victimName}\0${row.killedAt}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      all.push(row);
+    }
+
+    if (oldestOnPage < cutoffMs) break;
+
+    if (page < maxPages && delayMs > 0) {
+      await sleep(delayMs);
+    }
+    page++;
+  }
+
+  return all;
 }
 
 export async function fetchEnemySharedPollData(): Promise<EnemySharedPollData> {

@@ -9,6 +9,8 @@ import {
   type ServerOnlinePlayer,
   type Rule,
   type EnemyMember,
+  type EnemyHostilityPayload,
+  type HostilityKill,
   type EnemyPzlockEntry,
   BAZAAR_TYPES,
   LEVEL_UP_BADGE_MS,
@@ -23,6 +25,7 @@ import {
   processEnemyPzlockAlerts,
   requestEnemyNotificationPermission,
 } from "./enemyAlerts";
+import { speakMatchNames, speakMatchTest } from "./matchTts";
 import {
   loadStoredEnemyLogs,
   mergeEnemyLogs,
@@ -150,16 +153,6 @@ function TabIconActivity() {
       <path d="M18 20V10" />
       <path d="M12 20V4" />
       <path d="M6 20v-6" />
-    </svg>
-  );
-}
-
-/** Scan de personagens (watchlist) */
-function TabIconSearch() {
-  return (
-    <svg {...tabIconProps()}>
-      <circle cx="11" cy="11" r="8" />
-      <path d="m21 21-4.3-4.3" />
     </svg>
   );
 }
@@ -361,14 +354,15 @@ function toggleVocationInSet(
   return next;
 }
 
-function countOnlineVocations(
+function countVocations(
   members: { online: boolean; vocation: string }[],
+  onlineOnly: boolean,
 ) {
   let knights = 0;
   let paladins = 0;
   let mages = 0;
   for (const e of members) {
-    if (!e.online) continue;
+    if (onlineOnly && !e.online) continue;
     const bucket = vocationBucket(e.vocation);
     if (bucket === "knight") knights += 1;
     else if (bucket === "paladin") paladins += 1;
@@ -395,12 +389,15 @@ function OnlineVocationStats({
   members,
   activeBuckets,
   onToggle,
+  countOnlineOnly = true,
 }: {
   members: { online: boolean; vocation: string }[];
   activeBuckets?: ReadonlySet<VocationBucket>;
   onToggle?: (bucket: VocationBucket) => void;
+  /** Se false, conta vocações de todos os membros da lista (ex. Hunting → Todos). */
+  countOnlineOnly?: boolean;
 }) {
-  const { knights, paladins, mages } = countOnlineVocations(members);
+  const { knights, paladins, mages } = countVocations(members, countOnlineOnly);
   const counts: Record<VocationBucket, number> = {
     knight: knights,
     paladin: paladins,
@@ -563,11 +560,13 @@ function StatusPanelHeading({
   enemies,
   activeBuckets,
   onVocationToggle,
+  headingExtra,
 }: {
   guildName: string;
   enemies: EnemyMember[];
   activeBuckets: ReadonlySet<VocationBucket>;
   onVocationToggle: (bucket: VocationBucket) => void;
+  headingExtra?: React.ReactNode;
 }) {
   const online = enemies.filter((e) => e.online && e.inRoster !== false).length;
   const rosterSize = enemies.filter((e) => e.inRoster !== false).length;
@@ -575,7 +574,7 @@ function StatusPanelHeading({
   return (
     <div className="panel-heading-row">
       <h2>
-        Enemy Status
+        Enemy
         {guildName ? (
           <span className="muted small">
             {" "}
@@ -584,6 +583,7 @@ function StatusPanelHeading({
         ) : null}
       </h2>
       <div className="status-heading-right">
+        {headingExtra}
         <span className="status-online-ratio" title="Inimigos online no roster">
           <strong>{online}</strong>
           <span className="muted">/{rosterSize || enemies.length} online</span>
@@ -594,6 +594,531 @@ function StatusPanelHeading({
           onToggle={onVocationToggle}
         />
       </div>
+    </div>
+  );
+}
+
+const HOSTILITY_SINCE_FALLBACK = "2025-12-01T03:00:00.000Z";
+
+function formatHostilitySinceLabel(sinceAt: string): string {
+  const d = new Date(sinceAt);
+  if (!Number.isFinite(d.getTime())) return "1 de dez. 2025";
+  return d.toLocaleDateString("pt-BR", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function hostilityForGuild(
+  hostility: EnemyHostilityPayload | null,
+  guildName: string,
+): { total: number; kills: HostilityKill[]; sinceAt: string; sinceLabel: string } {
+  const sinceAt = hostility?.sinceAt ?? HOSTILITY_SINCE_FALLBACK;
+  const entry = hostility?.guilds.find(
+    (g) => g.guildName.trim().toLowerCase() === guildName.trim().toLowerCase(),
+  );
+  return {
+    total: entry?.total ?? 0,
+    kills: entry?.kills ?? [],
+    sinceAt,
+    sinceLabel: formatHostilitySinceLabel(sinceAt),
+  };
+}
+
+type EnemyGuildSubview = "status" | "hostility" | "scan";
+
+type HostilityOpressor = {
+  killerName: string;
+  killerProfileUrl: string;
+  killCount: number;
+};
+
+function topHostilityOpressors(
+  kills: HostilityKill[],
+  limit = 5,
+): HostilityOpressor[] {
+  const byKiller = new Map<string, HostilityOpressor>();
+  for (const k of kills) {
+    const key = k.killerName.trim().toLowerCase();
+    const existing = byKiller.get(key);
+    if (existing) {
+      existing.killCount += 1;
+    } else {
+      byKiller.set(key, {
+        killerName: k.killerName,
+        killerProfileUrl: k.killerProfileUrl,
+        killCount: 1,
+      });
+    }
+  }
+  return [...byKiller.values()]
+    .sort(
+      (a, b) =>
+        b.killCount - a.killCount ||
+        a.killerName.localeCompare(b.killerName, "pt-BR"),
+    )
+    .slice(0, limit);
+}
+
+function EnemyHostilityOpressorsHeader({
+  kills,
+  sinceLabel,
+}: {
+  kills: HostilityKill[];
+  sinceLabel: string;
+}) {
+  const top = useMemo(() => topHostilityOpressors(kills, 5), [kills]);
+
+  return (
+    <header className="hostility-opressors">
+      <h4 className="hostility-opressors__title">Top 5 Opressores</h4>
+      <p className="muted small hostility-opressors__hint">
+        Kills PvP desde {sinceLabel} (em diante).
+      </p>
+      {top.length === 0 ? (
+        <p className="muted small">Nenhum registro ainda.</p>
+      ) : (
+        <div className="hostility-opressors__row" role="list">
+          {top.map((o, index) => (
+            <div key={o.killerName} className="hostility-opressors__card" role="listitem">
+              <span className="hostility-opressors__rank" aria-hidden>
+                {index + 1}
+              </span>
+              <a
+                className="hostility-opressors__name"
+                href={o.killerProfileUrl}
+                target="_blank"
+                rel="noreferrer"
+                title={o.killerName}
+              >
+                {o.killerName}
+              </a>
+              <span className="hostility-opressors__count">
+                {o.killCount} kill{o.killCount !== 1 ? "s" : ""}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </header>
+  );
+}
+
+function EnemyGuildSubtabs({
+  view,
+  onChange,
+  hostilityTotal,
+  sinceLabel,
+}: {
+  view: EnemyGuildSubview;
+  onChange: (view: EnemyGuildSubview) => void;
+  hostilityTotal: number;
+  sinceLabel: string;
+}) {
+  return (
+    <nav className="enemy-guild-subtabs" aria-label="Visão da guild">
+      <button
+        type="button"
+        className={view === "status" ? "enemy-guild-subtabs__btn active" : "enemy-guild-subtabs__btn"}
+        onClick={() => onChange("status")}
+      >
+        Status
+      </button>
+      <button
+        type="button"
+        className={
+          view === "hostility"
+            ? "enemy-guild-subtabs__btn active"
+            : "enemy-guild-subtabs__btn"
+        }
+        onClick={() => onChange("hostility")}
+      >
+        Hostilidade
+        {hostilityTotal > 0 ? (
+          <span
+            className="badge"
+            title={`${hostilityTotal} kills desde ${sinceLabel}`}
+          >
+            {hostilityTotal}
+          </span>
+        ) : null}
+      </button>
+      <button
+        type="button"
+        className={
+          view === "scan"
+            ? "enemy-guild-subtabs__btn active"
+            : "enemy-guild-subtabs__btn"
+        }
+        onClick={() => onChange("scan")}
+      >
+        Scan
+      </button>
+    </nav>
+  );
+}
+
+function hostilityRosterForFilter(members: EnemyMember[]): EnemyMember[] {
+  return [...members]
+    .filter((m) => m.inRoster !== false)
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+}
+
+function EnemyHostilityPlayerCombobox({
+  guildName,
+  roster,
+  value,
+  onChange,
+}: {
+  guildName: string;
+  roster: EnemyMember[];
+  value: string;
+  onChange: (killerName: string) => void;
+}) {
+  const inputId = `hostility-killer-${guildName.replace(/\s+/g, "-").toLowerCase()}`;
+  const listId = `${inputId}-listbox`;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return roster;
+    return roster.filter((m) => m.name.toLowerCase().includes(q));
+  }, [roster, query]);
+
+  useEffect(() => {
+    if (!open) setQuery(value);
+  }, [value, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocPointer = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDocPointer);
+    return () => document.removeEventListener("pointerdown", onDocPointer);
+  }, [open]);
+
+  function pick(name: string) {
+    onChange(name);
+    setQuery(name);
+    setOpen(false);
+  }
+
+  return (
+    <div className="hostility-player-filter" ref={rootRef}>
+      <label className="hostility-player-filter__label" htmlFor={inputId}>
+        Personagem
+      </label>
+      <div className="hostility-combobox">
+        <div className="hostility-combobox__control">
+          <input
+            id={inputId}
+            type="text"
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            className="settings-input hostility-combobox__input"
+            placeholder="Todos do roster — buscar…"
+            value={open ? query : value}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setOpen(true);
+              if (e.target.value.trim() === "") onChange("");
+            }}
+            onFocus={() => {
+              setQuery(value);
+              setOpen(true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setOpen(false);
+                setQuery(value);
+              }
+              if (e.key === "Enter" && filtered[0]) {
+                e.preventDefault();
+                pick(filtered[0].name);
+              }
+            }}
+          />
+          {value ? (
+            <button
+              type="button"
+              className="hostility-combobox__clear"
+              aria-label="Limpar filtro"
+              onClick={() => pick("")}
+            >
+              ×
+            </button>
+          ) : null}
+        </div>
+        {open ? (
+          <ul id={listId} className="hostility-combobox__list" role="listbox">
+            <li role="presentation">
+              <button
+                type="button"
+                role="option"
+                className="hostility-combobox__option"
+                aria-selected={!value}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick("")}
+              >
+                Todos do roster
+              </button>
+            </li>
+            {filtered.length === 0 ? (
+              <li className="hostility-combobox__empty muted small" role="presentation">
+                Nenhum membro encontrado
+              </li>
+            ) : (
+              filtered.map((m) => (
+                <li key={m.name} role="presentation">
+                  <button
+                    type="button"
+                    role="option"
+                    className="hostility-combobox__option"
+                    aria-selected={value === m.name}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => pick(m.name)}
+                  >
+                    {m.name}
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function EnemyHostilityTable({
+  kills,
+  guildName,
+  sinceLabel,
+  rosterMembers,
+}: {
+  kills: HostilityKill[];
+  guildName: string;
+  sinceLabel: string;
+  rosterMembers: EnemyMember[];
+}) {
+  const [killerFilter, setKillerFilter] = useState("");
+  const roster = useMemo(
+    () => hostilityRosterForFilter(rosterMembers),
+    [rosterMembers],
+  );
+
+  const filteredKills = useMemo(() => {
+    if (!killerFilter) return kills;
+    const key = killerFilter.trim().toLowerCase();
+    return kills.filter((k) => k.killerName.trim().toLowerCase() === key);
+  }, [kills, killerFilter]);
+
+  if (kills.length === 0) {
+    return (
+      <>
+        <EnemyHostilityOpressorsHeader kills={kills} sinceLabel={sinceLabel} />
+        <EnemyHostilityPlayerCombobox
+          guildName={guildName}
+          roster={roster}
+          value={killerFilter}
+          onChange={setKillerFilter}
+        />
+        <p className="muted">
+          Nenhuma kill PvP de membros do roster de{" "}
+          <strong>{guildName}</strong> desde {sinceLabel} (fonte:{" "}
+          <a
+            href="https://aldeiaonline.com/deaths.php"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Latest Deaths
+          </a>
+          ).
+        </p>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <EnemyHostilityOpressorsHeader kills={kills} sinceLabel={sinceLabel} />
+      <EnemyHostilityPlayerCombobox
+        guildName={guildName}
+        roster={roster}
+        value={killerFilter}
+        onChange={setKillerFilter}
+      />
+      <p className="muted small">
+        {killerFilter ? (
+          <>
+            <strong>{filteredKills.length}</strong> kill
+            {filteredKills.length !== 1 ? "s" : ""} de{" "}
+            <strong>{killerFilter}</strong> desde {sinceLabel}
+          </>
+        ) : (
+          <>
+            {kills.length} kill{kills.length !== 1 ? "s" : ""} desde{" "}
+            {sinceLabel} · roster atual · mesmo world da guild
+          </>
+        )}
+      </p>
+      {filteredKills.length === 0 ? (
+        <p className="muted">
+          Nenhuma kill de <strong>{killerFilter}</strong> no período.
+        </p>
+      ) : (
+        <table className="table table-compact">
+          <thead>
+            <tr>
+              <th>Killer</th>
+              <th>Vítima</th>
+              <th>Lv</th>
+              <th>World</th>
+              <th>Quando</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredKills.map((k) => (
+              <tr key={k.id}>
+                <td>
+                  <a href={k.killerProfileUrl} target="_blank" rel="noreferrer">
+                    {k.killerName}
+                  </a>
+                </td>
+                <td>
+                  <a href={k.victimProfileUrl} target="_blank" rel="noreferrer">
+                    {k.victimName}
+                  </a>
+                </td>
+                <td>{k.victimLevel ?? "—"}</td>
+                <td className="small">{k.world}</td>
+                <td className="small muted">{formatWhen(k.killedAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+function EnemyGuildStatusColumn({
+  guildName,
+  enemies,
+  hostility,
+  vocationFilter,
+  pzlocks,
+  onVocationToggle,
+  heading,
+  view,
+  onViewChange,
+  scanEnabled,
+  serverScanEnabled,
+  settings,
+  scanRowsForGuild,
+  serverScanRows,
+  expandedSubjects,
+  onToggleGuildSubject,
+  headingExtra,
+  scanListReady,
+}: {
+  guildName: string;
+  enemies: EnemyMember[];
+  hostility: EnemyHostilityPayload | null;
+  vocationFilter: ReadonlySet<VocationBucket>;
+  pzlocks: EnemyPzlockEntry[];
+  onVocationToggle: (bucket: VocationBucket) => void;
+  heading: "page" | "guild";
+  headingExtra?: React.ReactNode;
+  view: EnemyGuildSubview;
+  onViewChange: (view: EnemyGuildSubview) => void;
+  scanEnabled: boolean;
+  serverScanEnabled: boolean;
+  settings: AppSettings | null;
+  scanRowsForGuild: (guildName: string) => AltScanCandidate[];
+  serverScanRows: AltScanCandidate[];
+  expandedSubjects: Set<string>;
+  onToggleGuildSubject: (guildName: string, subject: string) => void;
+  scanListReady: boolean;
+}) {
+  const list = useMemo(
+    () => enemiesForGuild(enemies, guildName),
+    [enemies, guildName],
+  );
+  const hostilityData = hostilityForGuild(hostility, guildName);
+  const globalCol = guildUsesGlobalServerScan(guildName, settings);
+  const useGlobalData =
+    globalCol && serverScanEnabled && serverScanRows.length > 0;
+  const scanRows = scanRowsForGuild(guildName);
+
+  return (
+    <div className="enemy-guild-column">
+      {heading === "page" ? (
+        <StatusPanelHeading
+          guildName={guildName}
+          enemies={list}
+          activeBuckets={vocationFilter}
+          onVocationToggle={onVocationToggle}
+          headingExtra={headingExtra}
+        />
+      ) : (
+        <GuildStatusHeading
+          guildName={guildName}
+          enemies={list}
+          activeBuckets={vocationFilter}
+          onVocationToggle={onVocationToggle}
+        />
+      )}
+      <EnemyGuildSubtabs
+        view={view}
+        onChange={onViewChange}
+        hostilityTotal={hostilityData.total}
+        sinceLabel={hostilityData.sinceLabel}
+      />
+      {view === "status" ? (
+        <EnemyStatusTable
+          enemies={list}
+          guildName={guildName}
+          vocationFilter={vocationFilter}
+          pzlocks={pzlocks}
+        />
+      ) : view === "hostility" ? (
+        <EnemyHostilityTable
+          kills={hostilityData.kills}
+          guildName={guildName}
+          sinceLabel={hostilityData.sinceLabel}
+          rosterMembers={list}
+        />
+      ) : !scanEnabled ? (
+        <p className="muted small">
+          Scan desativado — ative em Settings → “Ativar scan automático”.
+        </p>
+      ) : !scanListReady ? null : (
+        <EnemyScanGuildColumn
+          guildName={guildName}
+          members={list}
+          rows={scanRows}
+          dataSourceLabel={
+            useGlobalData
+              ? "Scan global (whoisonline)"
+              : globalCol
+                ? "Scan enemy (fallback)"
+                : "Scan enemy"
+          }
+          expandedSubjects={expandedSubjects}
+          onToggleSubject={onToggleGuildSubject}
+          multiWorld={
+            useGlobalData &&
+            new Set(serverScanRows.map((r) => r.world)).size > 1
+          }
+        />
+      )}
     </div>
   );
 }
@@ -637,44 +1162,182 @@ function GuildStatusHeading({
 function EnemyStatusPanel({
   enemies,
   settings,
+  hostility,
   vocationFilter,
   pzlocks,
   onVocationToggle,
+  scanEnabled,
+  serverScanEnabled,
+  scanPollIntervalSeconds,
+  lastScanAt,
+  lastServerScanAt,
+  setError,
 }: {
   enemies: EnemyMember[];
   settings: AppSettings | null;
+  hostility: EnemyHostilityPayload | null;
   vocationFilter: ReadonlySet<VocationBucket>;
   pzlocks: EnemyPzlockEntry[];
   onVocationToggle: (bucket: VocationBucket) => void;
+  scanEnabled: boolean;
+  serverScanEnabled: boolean;
+  scanPollIntervalSeconds: number;
+  lastScanAt: string | null;
+  lastServerScanAt: string | null;
+  setError: (m: string | null) => void;
 }) {
   const guildColumns = configuredEnemyStatusGuilds(settings);
   const primaryGuild = guildColumns[0] ?? "";
   const dual = guildColumns.length > 1;
 
+  const [guildSubview, setGuildSubview] = useState<
+    Record<string, EnemyGuildSubview>
+  >({});
+
+  const subviewForGuild = useCallback(
+    (guildName: string) => guildSubview[guildName] ?? "status",
+    [guildSubview],
+  );
+
+  const setSubviewForGuild = useCallback(
+    (guildName: string, view: EnemyGuildSubview) => {
+      setGuildSubview((prev) => ({ ...prev, [guildName]: view }));
+    },
+    [],
+  );
+
+  const anyScan = guildColumns.some((g) => subviewForGuild(g) === "scan");
+
+  const [watchlistOpen, setWatchlistOpen] = useState(false);
+
+  const scanData = useEnemyAltScanData({
+    scanEnabled,
+    serverScanEnabled,
+    settings,
+    enemies,
+    lastScanAt,
+    lastServerScanAt,
+    active: anyScan,
+  });
+
+  const columnProps = {
+    enemies,
+    hostility,
+    vocationFilter,
+    pzlocks,
+    onVocationToggle,
+    scanEnabled,
+    serverScanEnabled,
+    settings,
+    scanRowsForGuild: scanData.scanRowsForGuild,
+    serverScanRows: scanData.serverScanRows,
+    expandedSubjects: scanData.expandedSubjects,
+    onToggleGuildSubject: scanData.toggleGuildSubject,
+    scanListReady: scanData.listLoaded || !scanData.loading,
+  };
+
+  const scanToolbar =
+    anyScan && scanEnabled ? (
+      <>
+        {watchlistOpen ? (
+          <ScanWatchlistEditor
+            watchlist={scanData.watchlist}
+            onChange={scanData.load}
+            setError={setError}
+          />
+        ) : null}
+        <div className="scan-results-head">
+          <h3 className="scan-results-title">Correlações detectadas</h3>
+          <button
+            type="button"
+            className="btn-ghost small"
+            onClick={() => scanData.load()}
+            disabled={scanData.loading}
+          >
+            {scanData.loading && scanData.listLoaded
+              ? "Atualizando…"
+              : "Atualizar agora"}
+          </button>
+        </div>
+        <p className="muted small">
+          Monitorando <strong>{scanData.monitoredCount}</strong> personagens (
+          {scanData.enemyRosterCount} da enemy list + {scanData.watchlist.length}{" "}
+          extras) a cada ~{scanPollIntervalSeconds}s (poll do scan).
+          {lastScanAt ? (
+            <>
+              {" "}
+              · Último scan {formatWhen(lastScanAt)}
+            </>
+          ) : (
+            " · Aguardando primeiro scan (precisa de roster no SQLite)."
+          )}
+          {scanData.persistence ? (
+            <>
+              {" "}
+              · Dados no servidor:{" "}
+              <strong>{scanData.persistence.altScoresCount}</strong> correlações,{" "}
+              {scanData.persistence.swapEventsCount} eventos
+            </>
+          ) : null}
+        </p>
+        {scanData.loading && !scanData.listLoaded ? (
+          <div className="panel-loader" role="status" aria-live="polite">
+            <span className="panel-loader__spinner" aria-hidden />
+            <span className="muted">Carregando listagem…</span>
+          </div>
+        ) : (
+          <label className="scan-monitorado-filter">
+            <span className="muted small">Filtrar personagem</span>
+            <input
+              type="text"
+              className="settings-input"
+              placeholder="Nome no roster…"
+              value={scanData.monitoradoFilter}
+              onChange={(e) => scanData.setMonitoradoFilter(e.target.value)}
+            />
+          </label>
+        )}
+        <p className="muted small enemy-scan-intro">
+          Expanda cada personagem do roster para ver possíveis alts e confiança.
+        </p>
+      </>
+    ) : null;
+
+  const watchlistButton =
+    anyScan && scanEnabled ? (
+      <button
+        type="button"
+        className="btn-ghost small"
+        aria-expanded={watchlistOpen}
+        onClick={() => setWatchlistOpen((open) => !open)}
+      >
+        {watchlistOpen
+          ? "Ocultar lista extra"
+          : scanData.watchlist.length > 0
+            ? `Inserir na lista (${scanData.watchlist.length})`
+            : "Inserir na lista"}
+      </button>
+    ) : null;
+
   if (dual) {
     return (
       <>
-        <h2 className="enemy-status-page-title">Enemy Status</h2>
+        <div className="panel-heading-row enemy-status-page-title-row">
+          <h2 className="enemy-status-page-title">Enemy</h2>
+          {watchlistButton}
+        </div>
+        {scanToolbar}
         <div className="grid-2 enemy-status-grid">
-          {guildColumns.map((guildName) => {
-            const list = enemiesForGuild(enemies, guildName);
-            return (
-              <div key={guildName} className="enemy-guild-column">
-                <GuildStatusHeading
-                  guildName={guildName}
-                  enemies={list}
-                  activeBuckets={vocationFilter}
-                  onVocationToggle={onVocationToggle}
-                />
-                <EnemyStatusTable
-                  enemies={list}
-                  guildName={guildName}
-                  vocationFilter={vocationFilter}
-                  pzlocks={pzlocks}
-                />
-              </div>
-            );
-          })}
+          {guildColumns.map((guildName) => (
+            <EnemyGuildStatusColumn
+              key={guildName}
+              guildName={guildName}
+              heading="guild"
+              view={subviewForGuild(guildName)}
+              onViewChange={(v) => setSubviewForGuild(guildName, v)}
+              {...columnProps}
+            />
+          ))}
         </div>
       </>
     );
@@ -682,17 +1345,14 @@ function EnemyStatusPanel({
 
   return (
     <>
-      <StatusPanelHeading
+      {scanToolbar}
+      <EnemyGuildStatusColumn
         guildName={primaryGuild}
-        enemies={enemies}
-        activeBuckets={vocationFilter}
-        onVocationToggle={onVocationToggle}
-      />
-      <EnemyStatusTable
-        enemies={enemies}
-        guildName={primaryGuild}
-        vocationFilter={vocationFilter}
-        pzlocks={pzlocks}
+        heading="page"
+        headingExtra={watchlistButton}
+        view={subviewForGuild(primaryGuild)}
+        onViewChange={(v) => setSubviewForGuild(primaryGuild, v)}
+        {...columnProps}
       />
     </>
   );
@@ -991,9 +1651,23 @@ function emptyGuildPeriodStats(): import("./api.js").GuildPeriodActivityStats {
 }
 
 type ActivityPeriod = import("./api.js").ActivityPeriod;
+type ActivityWeekday = import("./api.js").ActivityWeekday;
 type ActivePeriodFilter = "all" | ActivityPeriod;
+type ActiveWeekdayFilter = "all" | ActivityWeekday;
 type ActiveWindowDays = 7 | 14 | 30;
 type ActiveGuildSort = "settings" | "playerHours" | "avgOnline";
+
+const ACTIVE_WEEKDAY_LABELS: Record<ActivityWeekday, string> = {
+  1: "Segunda-feira",
+  2: "Terça-feira",
+  3: "Quarta-feira",
+  4: "Quinta-feira",
+  5: "Sexta-feira",
+  6: "Sábado",
+  7: "Domingo",
+};
+
+const ACTIVE_WEEKDAYS: ActivityWeekday[] = [1, 2, 3, 4, 5, 6, 7];
 
 function currentActivityPeriodInSp(): ActivityPeriod {
   const hour = parseInt(
@@ -1008,6 +1682,23 @@ function currentActivityPeriodInSp(): ActivityPeriod {
   if (hour < 12) return "morning";
   if (hour < 18) return "afternoon";
   return "night";
+}
+
+function currentWeekdayInSp(): ActivityWeekday {
+  const weekday = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Sao_Paulo",
+    weekday: "short",
+  }).format(new Date());
+  const map: Record<string, ActivityWeekday> = {
+    Mon: 1,
+    Tue: 2,
+    Wed: 3,
+    Thu: 4,
+    Fri: 5,
+    Sat: 6,
+    Sun: 7,
+  };
+  return map[weekday] ?? 1;
 }
 
 function activePeriodsToShow(
@@ -1053,6 +1744,7 @@ function emptyGuildActivityReport(
   return {
     timezone: "America/Sao_Paulo",
     windowDays: 7,
+    weekday: null,
     periodLabels: {
       dawn: "Madrugada",
       morning: "Manhã",
@@ -1078,6 +1770,7 @@ function ActiveGuildColumn({
   minSamples,
   hideLowSamples,
   currentPeriod,
+  highlightNow,
 }: {
   guildName: string;
   report: import("./api.js").GuildActivityReport;
@@ -1085,6 +1778,7 @@ function ActiveGuildColumn({
   minSamples: number;
   hideLowSamples: boolean;
   currentPeriod: ActivityPeriod;
+  highlightNow: boolean;
 }) {
   const stats = report.byGuild[guildName];
   if (!stats) return null;
@@ -1143,14 +1837,14 @@ function ActiveGuildColumn({
                       ? "row-active-period-leader"
                       : lowSample
                         ? "row-active-low-samples"
-                        : period === currentPeriod
+                        : highlightNow && period === currentPeriod
                           ? "row-active-period-now"
                           : undefined
                   }
                 >
                   <td>
                     {report.periodLabels[period]}
-                    {period === currentPeriod ? (
+                    {highlightNow && period === currentPeriod ? (
                       <span className="pill pill-active-now">Agora</span>
                     ) : null}
                     {row.isLeader ? (
@@ -1197,20 +1891,27 @@ function ActivePanel({
   );
   const [loading, setLoading] = useState(false);
   const [windowDays, setWindowDays] = useState<ActiveWindowDays>(7);
+  const [weekdayFilter, setWeekdayFilter] = useState<ActiveWeekdayFilter>("all");
   const [periodFilter, setPeriodFilter] = useState<ActivePeriodFilter>("all");
   const [guildSort, setGuildSort] = useState<ActiveGuildSort>("settings");
   const [minSamples, setMinSamples] = useState(5);
   const [hideLowSamples, setHideLowSamples] = useState(false);
   const currentPeriod = useMemo(() => currentActivityPeriodInSp(), []);
+  const currentWeekday = useMemo(() => currentWeekdayInSp(), []);
+  const highlightNow =
+    weekdayFilter === "all" || weekdayFilter === currentWeekday;
 
   const load = useCallback(() => {
     setLoading(true);
     void api
-      .getEnemyActivity({ days: windowDays })
+      .getEnemyActivity({
+        days: windowDays,
+        weekday: weekdayFilter === "all" ? null : weekdayFilter,
+      })
       .then(setReport)
       .catch(() => setReport(null))
       .finally(() => setLoading(false));
-  }, [windowDays]);
+  }, [windowDays, weekdayFilter]);
 
   useEffect(() => {
     load();
@@ -1268,82 +1969,76 @@ function ActivePanel({
         ) : null}
       </p>
       <div className="active-filters">
-        <div className="active-filters__group" role="group" aria-label="Janela">
-          <span className="muted small active-filters__label">Janela</span>
-          <div className="filter-row active-filters__tabs">
-            {([7, 14, 30] as const).map((days) => (
-              <button
-                key={days}
-                type="button"
-                className={
-                  windowDays === days ? "tab tab--inline active" : "tab tab--inline"
-                }
-                onClick={() => setWindowDays(days)}
-              >
-                {days} dias
-              </button>
-            ))}
-          </div>
-        </div>
-        <div
-          className="active-filters__group"
-          role="group"
-          aria-label="Período do dia"
-        >
-          <span className="muted small active-filters__label">Período</span>
-          <div className="filter-row active-filters__tabs">
-            <button
-              type="button"
-              className={
-                periodFilter === "all"
-                  ? "tab tab--inline active"
-                  : "tab tab--inline"
+        <div className="active-filters__group active-filters__group--selects">
+          <label className="active-filters__min">
+            <span className="muted small">Janela</span>
+            <select
+              className="settings-input settings-input--compact"
+              value={windowDays}
+              onChange={(e) =>
+                setWindowDays(Number(e.target.value) as ActiveWindowDays)
               }
-              onClick={() => setPeriodFilter("all")}
             >
-              Todos
-            </button>
-            {effectiveReport.periods.map((period) => (
-              <button
-                key={period}
-                type="button"
-                className={
-                  periodFilter === period
-                    ? "tab tab--inline active"
-                    : "tab tab--inline"
-                }
-                onClick={() => setPeriodFilter(period)}
-              >
-                {effectiveReport.periodLabels[period]}
-                {period === currentPeriod ? " · agora" : ""}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="active-filters__group" role="group" aria-label="Ordenar">
-          <span className="muted small active-filters__label">Ordenar colunas</span>
-          <div className="filter-row active-filters__tabs">
-            {(
-              [
-                ["settings", "Settings"],
-                ["playerHours", "Mais P-h"],
-                ["avgOnline", "Maior média"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className={
-                  guildSort === id ? "tab tab--inline active" : "tab tab--inline"
-                }
-                onClick={() => setGuildSort(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="active-filters__group active-filters__group--confidence">
+              <option value={7}>7 dias</option>
+              <option value={14}>14 dias</option>
+              <option value={30}>30 dias</option>
+            </select>
+          </label>
+          <label className="active-filters__min">
+            <span className="muted small">Dia</span>
+            <select
+              className="settings-input settings-input--compact"
+              value={weekdayFilter === "all" ? "all" : String(weekdayFilter)}
+              onChange={(e) => {
+                const value = e.target.value;
+                setWeekdayFilter(
+                  value === "all"
+                    ? "all"
+                    : (Number(value) as ActivityWeekday),
+                );
+              }}
+            >
+              <option value="all">Todos</option>
+              {ACTIVE_WEEKDAYS.map((day) => (
+                <option key={day} value={day}>
+                  {ACTIVE_WEEKDAY_LABELS[day]}
+                  {day === currentWeekday ? " · hoje" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="active-filters__min">
+            <span className="muted small">Período</span>
+            <select
+              className="settings-input settings-input--compact"
+              value={periodFilter}
+              onChange={(e) =>
+                setPeriodFilter(e.target.value as ActivePeriodFilter)
+              }
+            >
+              <option value="all">Todos</option>
+              {effectiveReport.periods.map((period) => (
+                <option key={period} value={period}>
+                  {effectiveReport.periodLabels[period]}
+                  {highlightNow && period === currentPeriod ? " · agora" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="active-filters__min">
+            <span className="muted small">Ordenar colunas</span>
+            <select
+              className="settings-input settings-input--compact"
+              value={guildSort}
+              onChange={(e) =>
+                setGuildSort(e.target.value as ActiveGuildSort)
+              }
+            >
+              <option value="settings">Settings</option>
+              <option value="playerHours">Mais P-h</option>
+              <option value="avgOnline">Maior média</option>
+            </select>
+          </label>
           <label className="active-filters__min">
             <span className="muted small">Mín. amostras</span>
             <select
@@ -1371,6 +2066,9 @@ function ActivePanel({
         <div className="active-leaders-strip">
           <span className="active-leaders-strip__title muted small">
             Quem domina ({report.windowDays} dias
+            {weekdayFilter !== "all"
+              ? ` · ${ACTIVE_WEEKDAY_LABELS[weekdayFilter]}`
+              : ""}
             {periodFilter !== "all"
               ? ` · ${report.periodLabels[periodFilter]}`
               : ""}
@@ -1389,7 +2087,7 @@ function ActivePanel({
                 <span
                   key={period}
                   className={
-                    period === currentPeriod
+                    highlightNow && period === currentPeriod
                       ? "active-leader-chip active-leader-chip--now"
                       : "active-leader-chip"
                   }
@@ -1419,6 +2117,7 @@ function ActivePanel({
               minSamples={minSamples}
               hideLowSamples={hideLowSamples}
               currentPeriod={currentPeriod}
+              highlightNow={highlightNow}
             />
           ))}
         </div>
@@ -1577,7 +2276,7 @@ function StatusBar({
         />
       ) : (
         <StatusItem
-          title="Matches ativos"
+          title="Trade"
           value={String(matchCount)}
           icon={
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
@@ -1815,22 +2514,30 @@ function activePzlockKillers(pzlocks: EnemyPzlockEntry[], now = Date.now()): Set
 
 type ServerHuntingFilter = "online" | "hunting" | "all";
 
+function serverHuntingPlayersForTab(
+  players: ServerOnlinePlayer[],
+  filter: ServerHuntingFilter,
+): ServerOnlinePlayer[] {
+  if (filter === "online") return players.filter((p) => p.online);
+  if (filter === "hunting") {
+    return players.filter((p) => p.online && p.hunting);
+  }
+  return players;
+}
+
+function parseHuntingLevelFilter(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const n = parseInt(trimmed, 10);
+  if (!Number.isFinite(n) || n < 1) return null;
+  return n;
+}
+
 function ServerHuntingPanelHeading({
   stats,
-  players,
-  activeBuckets,
-  onVocationToggle,
 }: {
   stats: ServerHuntingStats;
-  players: ServerOnlinePlayer[];
-  activeBuckets: ReadonlySet<VocationBucket>;
-  onVocationToggle: (bucket: VocationBucket) => void;
 }) {
-  const onlineMembers = useMemo(
-    () => players.filter((p) => p.online),
-    [players],
-  );
-
   return (
     <div className="panel-heading-row">
       <h2>
@@ -1859,13 +2566,151 @@ function ServerHuntingPanelHeading({
         <span className="muted small" title="Caçando agora">
           <strong>{stats.hunting}</strong> caçando
         </span>
+      </div>
+    </div>
+  );
+}
+
+function ServerHuntingFilters({
+  tabFilter,
+  onTabFilterChange,
+  tabPlayers,
+  vocationFilter,
+  onVocationToggle,
+  minLevelDraft,
+  maxLevelDraft,
+  onMinLevelDraftChange,
+  onMaxLevelDraftChange,
+}: {
+  tabFilter: ServerHuntingFilter;
+  onTabFilterChange: (f: ServerHuntingFilter) => void;
+  tabPlayers: ServerOnlinePlayer[];
+  vocationFilter: ReadonlySet<VocationBucket>;
+  onVocationToggle: (bucket: VocationBucket) => void;
+  minLevelDraft: string;
+  maxLevelDraft: string;
+  onMinLevelDraftChange: (v: string) => void;
+  onMaxLevelDraftChange: (v: string) => void;
+}) {
+  return (
+    <div className="active-filters hunting-filters">
+      <div
+        className="filter-row active-filters__tabs"
+        role="tablist"
+        aria-label="Lista"
+      >
+        {(
+          [
+            ["online", "Online"],
+            ["hunting", "Caçando"],
+            ["all", "Todos"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tabFilter === id}
+            className={
+              tabFilter === id ? "tab tab--inline active" : "tab tab--inline"
+            }
+            onClick={() => onTabFilterChange(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="active-filters__group active-filters__group--confidence">
+        <span className="active-filters__label muted small">Level</span>
+        <label className="active-filters__min muted small">
+          Mín
+          <input
+            className="settings-input settings-input--compact settings-input--narrow"
+            type="number"
+            min={1}
+            placeholder="—"
+            value={minLevelDraft}
+            onChange={(e) => onMinLevelDraftChange(e.target.value)}
+          />
+        </label>
+        <label className="active-filters__min muted small">
+          Máx
+          <input
+            className="settings-input settings-input--compact settings-input--narrow"
+            type="number"
+            min={1}
+            placeholder="—"
+            value={maxLevelDraft}
+            onChange={(e) => onMaxLevelDraftChange(e.target.value)}
+          />
+        </label>
+      </div>
+      <div className="active-filters__group">
+        <span className="active-filters__label muted small">Vocação</span>
         <OnlineVocationStats
-          members={onlineMembers}
-          activeBuckets={activeBuckets}
+          members={tabPlayers}
+          activeBuckets={vocationFilter}
           onToggle={onVocationToggle}
+          countOnlineOnly={false}
         />
       </div>
     </div>
+  );
+}
+
+function ServerHuntingPanel({
+  players,
+  stats,
+  tabFilter,
+  onTabFilterChange,
+  vocationFilter,
+  onVocationToggle,
+  minLevelDraft,
+  maxLevelDraft,
+  onMinLevelDraftChange,
+  onMaxLevelDraftChange,
+  pzlocks,
+}: {
+  players: ServerOnlinePlayer[];
+  stats: ServerHuntingStats;
+  tabFilter: ServerHuntingFilter;
+  onTabFilterChange: (f: ServerHuntingFilter) => void;
+  vocationFilter: ReadonlySet<VocationBucket>;
+  onVocationToggle: (bucket: VocationBucket) => void;
+  minLevelDraft: string;
+  maxLevelDraft: string;
+  onMinLevelDraftChange: (v: string) => void;
+  onMaxLevelDraftChange: (v: string) => void;
+  pzlocks: EnemyPzlockEntry[];
+}) {
+  const tabPlayers = useMemo(
+    () => serverHuntingPlayersForTab(players, tabFilter),
+    [players, tabFilter],
+  );
+
+  return (
+    <>
+      <ServerHuntingPanelHeading stats={stats} />
+      <ServerHuntingFilters
+        tabFilter={tabFilter}
+        onTabFilterChange={onTabFilterChange}
+        tabPlayers={tabPlayers}
+        vocationFilter={vocationFilter}
+        onVocationToggle={onVocationToggle}
+        minLevelDraft={minLevelDraft}
+        maxLevelDraft={maxLevelDraft}
+        onMinLevelDraftChange={onMinLevelDraftChange}
+        onMaxLevelDraftChange={onMaxLevelDraftChange}
+      />
+      <ServerHuntingTable
+        players={players}
+        filter={tabFilter}
+        vocationFilter={vocationFilter}
+        minLevel={parseHuntingLevelFilter(minLevelDraft)}
+        maxLevel={parseHuntingLevelFilter(maxLevelDraft)}
+        pzlocks={pzlocks}
+      />
+    </>
   );
 }
 
@@ -1873,33 +2718,39 @@ function ServerHuntingTable({
   players,
   filter,
   vocationFilter,
+  minLevel,
+  maxLevel,
   pzlocks,
 }: {
   players: ServerOnlinePlayer[];
   filter: ServerHuntingFilter;
   vocationFilter: ReadonlySet<VocationBucket>;
+  minLevel: number | null;
+  maxLevel: number | null;
   pzlocks: EnemyPzlockEntry[];
 }) {
   const pzKillers = activePzlockKillers(pzlocks);
 
   const displayed = useMemo(() => {
-    let list = players;
-    if (filter === "online") list = list.filter((p) => p.online);
-    else if (filter === "hunting") {
-      list = list.filter((p) => p.online && p.hunting);
-    }
+    let list = serverHuntingPlayersForTab(players, filter);
     let sorted = [...list].sort((a, b) => {
       if (a.online !== b.online) return a.online ? -1 : 1;
       if (a.hunting !== b.hunting) return a.hunting ? -1 : 1;
       return b.level - a.level;
     });
+    if (minLevel != null) {
+      sorted = sorted.filter((p) => p.level >= minLevel);
+    }
+    if (maxLevel != null) {
+      sorted = sorted.filter((p) => p.level <= maxLevel);
+    }
     if (vocationFilter.size > 0) {
       sorted = sorted.filter((p) =>
         matchesVocationFilter(p.vocation, vocationFilter),
       );
     }
     return sorted;
-  }, [players, filter, vocationFilter]);
+  }, [players, filter, vocationFilter, minLevel, maxLevel]);
 
   if (players.length === 0) {
     return (
@@ -1913,8 +2764,8 @@ function ServerHuntingTable({
   if (displayed.length === 0) {
     return (
       <p className="muted">
-        Nenhum jogador neste filtro. Tente outro filtro ou aguarde novos
-        online.
+        Nenhum jogador com estes filtros (lista, level ou vocação). Ajuste os
+        campos acima ou aguarde novos online.
       </p>
     );
   }
@@ -2616,37 +3467,25 @@ function ScanWatchlistEditor({
   );
 }
 
-type ScanAltPanelMode = "enemy" | "server";
-
-function ScanAltPanel({
-  mode = "enemy",
-  layout = "default",
-  settings = null,
-  enemies,
+function useEnemyAltScanData({
   scanEnabled,
-  serverScanEnabled = true,
-  scanPollIntervalSeconds,
+  serverScanEnabled,
+  settings,
+  enemies,
   lastScanAt,
-  lastServerScanAt = null,
-  setError,
+  lastServerScanAt,
+  active,
 }: {
-  mode?: ScanAltPanelMode;
-  layout?: "default" | "enemyGuilds";
-  settings?: AppSettings | null;
-  enemies: EnemyMember[];
   scanEnabled: boolean;
-  serverScanEnabled?: boolean;
-  scanPollIntervalSeconds: number;
+  serverScanEnabled: boolean;
+  settings: AppSettings | null;
+  enemies: EnemyMember[];
   lastScanAt: string | null;
-  lastServerScanAt?: string | null;
-  setError: (m: string | null) => void;
+  lastServerScanAt: string | null;
+  active: boolean;
 }) {
-  const isServer = mode === "server";
-  const featureEnabled = isServer ? serverScanEnabled : scanEnabled;
-  const [rows, setRows] = useState<import("./api.js").AltScanCandidate[]>([]);
-  const [serverScanRows, setServerScanRows] = useState<
-    import("./api.js").AltScanCandidate[]
-  >([]);
+  const [rows, setRows] = useState<AltScanCandidate[]>([]);
+  const [serverScanRows, setServerScanRows] = useState<AltScanCandidate[]>([]);
   const [monitoredCount, setMonitoredCount] = useState(0);
   const [enemyRosterCount, setEnemyRosterCount] = useState(0);
   const [watchlist, setWatchlist] = useState<
@@ -2656,113 +3495,29 @@ function ScanAltPanel({
     altScoresCount: number;
     swapEventsCount: number;
   } | null>(null);
-  const [watchlistOpen, setWatchlistOpen] = useState(false);
   const [monitoradoFilter, setMonitoradoFilter] = useState("");
   const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(
     () => new Set(),
   );
   const [showStored, setShowStored] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [listLoaded, setListLoaded] = useState(false);
   const [scanMeta, setScanMeta] = useState<{
     canonicalWorld: string | null;
     scanMinConfidence: number;
     filterStats: import("./api.js").ScanFilterStats;
   } | null>(null);
-  const enemyGuildLayout = !isServer && layout === "enemyGuilds";
-  const enemyGuildColumns = enemyGuildLayout
-    ? configuredEnemyStatusGuilds(settings)
-    : [];
 
-  const multiWorld =
-    !isServer && new Set(rows.map((r) => r.world)).size > 1;
-
-  const filteredRows = useMemo(
-    () => filterScanRowsByQuery(rows, monitoradoFilter),
-    [rows, monitoradoFilter],
-  );
-
-  const scanRowsForGuild = useCallback(
-    (guildName: string): AltScanCandidate[] => {
-      const useGlobal =
-        enemyGuildLayout &&
-        guildUsesGlobalServerScan(guildName, settings) &&
-        serverScanEnabled;
-      const source =
-        useGlobal && serverScanRows.length > 0 ? serverScanRows : rows;
-      return filterScanRowsByQuery(source, monitoradoFilter);
-    },
-    [
-      enemyGuildLayout,
-      settings,
-      serverScanEnabled,
-      serverScanRows,
-      rows,
-      monitoradoFilter,
-    ],
-  );
-
-  const groupedByMonitorado = useMemo(() => {
-    const map = new Map<string, AltScanCandidate[]>();
-    for (const c of filteredRows) {
-      const list = map.get(c.subjectName) ?? [];
-      list.push(c);
-      map.set(c.subjectName, list);
-    }
-    for (const list of map.values()) {
-      list.sort((a, b) => b.confidencePct - a.confidencePct);
-    }
-    return [...map.entries()].sort(
-      (a, b) => (b[1][0]?.confidencePct ?? 0) - (a[1][0]?.confidencePct ?? 0),
-    );
-  }, [filteredRows]);
-
-  function toggleMonitorado(subject: string) {
-    setExpandedSubjects((prev) => {
-      const next = new Set(prev);
-      if (next.has(subject)) next.delete(subject);
-      else next.add(subject);
-      return next;
-    });
-  }
-
-  function toggleGuildSubject(guildName: string, subject: string) {
-    toggleMonitorado(`${guildName}:${subject}`);
-  }
+  const finishLoad = useCallback(() => {
+    setLoading(false);
+    setListLoaded(true);
+  }, []);
 
   const load = useCallback(() => {
-    if (!featureEnabled) return;
+    if (!scanEnabled || !active) return;
+    setLoading(true);
 
-    if (isServer) {
-      void api
-        .getServerScanAll({
-          includeStored: showStored,
-          world: SERVER_SCAN_WORLD,
-        })
-        .then((r) => {
-          setRows(pickScanResultList(r));
-          setServerScanRows([]);
-          setScanMeta({
-            canonicalWorld: r.canonicalWorld,
-            scanMinConfidence: r.scanMinConfidence,
-            filterStats: r.filterStats,
-          });
-          setMonitoredCount(r.monitoredCount);
-          if (r.persistence) {
-            setPersistence({
-              altScoresCount: r.persistence.altScoresCount,
-              swapEventsCount: r.persistence.swapEventsCount,
-            });
-          }
-        })
-        .catch(() => {
-          setRows([]);
-          setServerScanRows([]);
-          setScanMeta(null);
-          setMonitoredCount(0);
-        });
-      return;
-    }
-
-    if (enemyGuildLayout && serverScanEnabled) {
+    if (serverScanEnabled) {
       void Promise.all([
         api.getScanAll({ includeStored: showStored }),
         api.getServerScanAll({ includeStored: showStored }),
@@ -2792,7 +3547,8 @@ function ScanAltPanel({
           setMonitoredCount(enemies.length);
           setEnemyRosterCount(enemies.length);
           setWatchlist([]);
-        });
+        })
+        .finally(finishLoad);
       return;
     }
 
@@ -2823,48 +3579,172 @@ function ScanAltPanel({
         setMonitoredCount(enemies.length);
         setEnemyRosterCount(enemies.length);
         setWatchlist([]);
-      });
+      })
+      .finally(finishLoad);
   }, [
-    featureEnabled,
-    isServer,
-    enemyGuildLayout,
+    scanEnabled,
+    active,
     serverScanEnabled,
     showStored,
     enemies.length,
+    finishLoad,
   ]);
 
   useEffect(() => {
+    if (!scanEnabled || !active) return;
     load();
-  }, [load, lastScanAt, lastServerScanAt, showStored]);
+  }, [load, active, lastScanAt, lastServerScanAt, showStored, scanEnabled]);
 
-  const scanHeading = (
-    <div className="panel-heading-row">
-      <h2>{enemyGuildLayout ? "Enemy Scan" : "Scan"}</h2>
-      {!isServer && featureEnabled ? (
-        <button
-          type="button"
-          className="btn-ghost small"
-          aria-expanded={watchlistOpen}
-          onClick={() => setWatchlistOpen((open) => !open)}
-        >
-          {watchlistOpen
-            ? "Ocultar lista extra"
-            : watchlist.length > 0
-              ? `Inserir na lista (${watchlist.length})`
-              : "Inserir na lista"}
-        </button>
-      ) : null}
-    </div>
+  const scanRowsForGuild = useCallback(
+    (guildName: string): AltScanCandidate[] => {
+      const useGlobal =
+        guildUsesGlobalServerScan(guildName, settings) && serverScanEnabled;
+      const source =
+        useGlobal && serverScanRows.length > 0 ? serverScanRows : rows;
+      return filterScanRowsByQuery(source, monitoradoFilter);
+    },
+    [settings, serverScanEnabled, serverScanRows, rows, monitoradoFilter],
   );
+
+  function toggleGuildSubject(guildName: string, subject: string) {
+    const key = `${guildName}:${subject}`;
+    setExpandedSubjects((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  return {
+    rows,
+    serverScanRows,
+    monitoredCount,
+    enemyRosterCount,
+    watchlist,
+    persistence,
+    monitoradoFilter,
+    setMonitoradoFilter,
+    expandedSubjects,
+    toggleGuildSubject,
+    showStored,
+    setShowStored,
+    loading,
+    listLoaded,
+    scanMeta,
+    load,
+    scanRowsForGuild,
+  };
+}
+
+function ScanAltPanel({
+  serverScanEnabled = true,
+  scanPollIntervalSeconds,
+  lastScanAt,
+}: {
+  serverScanEnabled?: boolean;
+  scanPollIntervalSeconds: number;
+  lastScanAt: string | null;
+}) {
+  const featureEnabled = serverScanEnabled;
+  const [rows, setRows] = useState<AltScanCandidate[]>([]);
+  const [monitoredCount, setMonitoredCount] = useState(0);
+  const [persistence, setPersistence] = useState<{
+    altScoresCount: number;
+    swapEventsCount: number;
+  } | null>(null);
+  const [monitoradoFilter, setMonitoradoFilter] = useState("");
+  const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [showStored, setShowStored] = useState(false);
+  const [loading, setLoading] = useState(featureEnabled);
+  const [listLoaded, setListLoaded] = useState(false);
+  const [scanMeta, setScanMeta] = useState<{
+    canonicalWorld: string | null;
+    scanMinConfidence: number;
+    filterStats: import("./api.js").ScanFilterStats;
+  } | null>(null);
+
+  const multiWorld = new Set(rows.map((r) => r.world)).size > 1;
+
+  const filteredRows = useMemo(
+    () => filterScanRowsByQuery(rows, monitoradoFilter),
+    [rows, monitoradoFilter],
+  );
+
+  const groupedByMonitorado = useMemo(() => {
+    const map = new Map<string, AltScanCandidate[]>();
+    for (const c of filteredRows) {
+      const list = map.get(c.subjectName) ?? [];
+      list.push(c);
+      map.set(c.subjectName, list);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => b.confidencePct - a.confidencePct);
+    }
+    return [...map.entries()].sort(
+      (a, b) => (b[1][0]?.confidencePct ?? 0) - (a[1][0]?.confidencePct ?? 0),
+    );
+  }, [filteredRows]);
+
+  function toggleMonitorado(subject: string) {
+    setExpandedSubjects((prev) => {
+      const next = new Set(prev);
+      if (next.has(subject)) next.delete(subject);
+      else next.add(subject);
+      return next;
+    });
+  }
+
+  const finishLoad = useCallback(() => {
+    setLoading(false);
+    setListLoaded(true);
+  }, []);
+
+  const load = useCallback(() => {
+    if (!featureEnabled) return;
+    setLoading(true);
+    void api
+      .getServerScanAll({
+        includeStored: showStored,
+        world: SERVER_SCAN_WORLD,
+      })
+      .then((r) => {
+        setRows(pickScanResultList(r));
+        setScanMeta({
+          canonicalWorld: r.canonicalWorld,
+          scanMinConfidence: r.scanMinConfidence,
+          filterStats: r.filterStats,
+        });
+        setMonitoredCount(r.monitoredCount);
+        if (r.persistence) {
+          setPersistence({
+            altScoresCount: r.persistence.altScoresCount,
+            swapEventsCount: r.persistence.swapEventsCount,
+          });
+        }
+      })
+      .catch(() => {
+        setRows([]);
+        setScanMeta(null);
+        setMonitoredCount(0);
+      })
+      .finally(finishLoad);
+  }, [featureEnabled, showStored, finishLoad]);
+
+  useEffect(() => {
+    load();
+  }, [load, lastScanAt, showStored]);
 
   if (!featureEnabled) {
     return (
       <>
-        {scanHeading}
+        <div className="panel-heading-row">
+          <h2>Scan</h2>
+        </div>
         <p className="muted small">
-          {isServer
-            ? "Server Scan desativado — ative em Settings → “Ativar Server Scan”."
-            : "Scan desativado — ative em Settings → “Ativar scan automático”."}
+          Server Scan desativado — ative em Settings → “Ativar Server Scan”.
         </p>
       </>
     );
@@ -2872,47 +3752,34 @@ function ScanAltPanel({
 
   return (
     <>
-      {scanHeading}
-      {!isServer && watchlistOpen ? (
-        <ScanWatchlistEditor
-          watchlist={watchlist}
-          onChange={load}
-          setError={setError}
-        />
-      ) : null}
-      {isServer ? (
-        <p className="muted small scan-world-fixed">
-          World: <strong>{SERVER_SCAN_WORLD}</strong>
-        </p>
-      ) : null}
+      <div className="panel-heading-row">
+        <h2>Scan</h2>
+      </div>
+      <p className="muted small scan-world-fixed">
+        World: <strong>{SERVER_SCAN_WORLD}</strong>
+      </p>
       <div className="scan-results-head">
         <h3 className="scan-results-title">Correlações detectadas</h3>
-        <button type="button" className="btn-ghost small" onClick={() => load()}>
-          Atualizar agora
+        <button
+          type="button"
+          className="btn-ghost small"
+          onClick={() => load()}
+          disabled={loading}
+        >
+          {loading && listLoaded ? "Atualizando…" : "Atualizar agora"}
         </button>
       </div>
       <p className="muted small">
-        {isServer ? (
-          <>
-            Monitorando <strong>{monitoredCount}</strong> personagens em{" "}
-            <strong>{SERVER_SCAN_WORLD}</strong> (whoisonline)
-          </>
-        ) : (
-          <>
-            Monitorando <strong>{monitoredCount}</strong> personagens (
-            {enemyRosterCount} da enemy list + {watchlist.length} extras)
-          </>
-        )}{" "}
-        a cada ~{scanPollIntervalSeconds}s (poll do scan).
+        Monitorando <strong>{monitoredCount}</strong> personagens em{" "}
+        <strong>{SERVER_SCAN_WORLD}</strong> (whoisonline) a cada ~
+        {scanPollIntervalSeconds}s (poll do scan).
         {lastScanAt ? (
           <>
             {" "}
             · Último scan {formatWhen(lastScanAt)}
           </>
-        ) : isServer ? (
-          " · Aguardando primeiro scan do whoisonline."
         ) : (
-          " · Aguardando primeiro scan (precisa de roster no SQLite)."
+          " · Aguardando primeiro scan do whoisonline."
         )}
         {persistence ? (
           <>
@@ -2922,7 +3789,12 @@ function ScanAltPanel({
           </>
         ) : null}
       </p>
-      {rows.length === 0 && !enemyGuildLayout ? (
+      {loading && !listLoaded ? (
+        <div className="panel-loader" role="status" aria-live="polite">
+          <span className="panel-loader__spinner" aria-hidden />
+          <span className="muted">Carregando listagem…</span>
+        </div>
+      ) : rows.length === 0 ? (
         <div className="scan-empty-hint">
           {persistence && persistence.altScoresCount > 0 && scanMeta ? (
             <>
@@ -2935,27 +3807,13 @@ function ScanAltPanel({
                     , world <strong>{scanMeta.canonicalWorld}</strong>
                   </>
                 ) : null}
-                {isServer ? null : (
-                  <>
-                    , monitorados <strong>{monitoredCount}</strong>
-                  </>
-                )}
                 ).
               </p>
               <p className="muted small">
                 No banco: {scanMeta.filterStats.afterConfidenceCount} após
-                confiança, {scanMeta.filterStats.afterWorldCount} após world
-                {isServer ? (
-                  <>
-                    , {scanMeta.filterStats.afterRosterCount} subjects rastreados
-                    com score.
-                  </>
-                ) : (
-                  <>
-                    , {scanMeta.filterStats.afterRosterCount} subjects no
-                    roster.
-                  </>
-                )}
+                confiança, {scanMeta.filterStats.afterWorldCount} após world,{" "}
+                {scanMeta.filterStats.afterRosterCount} subjects rastreados com
+                score.
               </p>
               {!showStored ? (
                 <button
@@ -2976,67 +3834,17 @@ function ScanAltPanel({
         </div>
       ) : (
         <>
-          {enemyGuildLayout ? (
-            <p className="muted small enemy-scan-intro">
-              Um painel por guild (Settings 1 e 2): expanda cada personagem do
-              roster para ver possíveis alts e confiança.
-            </p>
-          ) : null}
           <label className="scan-monitorado-filter">
-            <span className="muted small">
-              {enemyGuildLayout ? "Filtrar personagem" : "Monitorado ou possível alt"}
-            </span>
+            <span className="muted small">Monitorado ou possível alt</span>
             <input
               type="text"
               className="settings-input"
-              placeholder={
-                enemyGuildLayout
-                  ? "Nome no roster…"
-                  : "Filtrar monitorado ou alt…"
-              }
+              placeholder="Filtrar monitorado ou alt…"
               value={monitoradoFilter}
               onChange={(e) => setMonitoradoFilter(e.target.value)}
             />
           </label>
-          {enemyGuildLayout ? (
-            enemyGuildColumns.length === 0 ? (
-              <p className="muted">Configure as guilds 1 e 2 em Settings.</p>
-            ) : (
-              <div className="grid-2 enemy-scan-grid">
-                {enemyGuildColumns.map((guildName) => {
-                  const globalCol = guildUsesGlobalServerScan(
-                    guildName,
-                    settings,
-                  );
-                  const useGlobalData =
-                    globalCol &&
-                    serverScanEnabled &&
-                    serverScanRows.length > 0;
-                  return (
-                    <EnemyScanGuildColumn
-                      key={guildName}
-                      guildName={guildName}
-                      members={enemiesForGuild(enemies, guildName)}
-                      rows={scanRowsForGuild(guildName)}
-                      dataSourceLabel={
-                        useGlobalData
-                          ? "Scan global (whoisonline)"
-                          : globalCol
-                            ? "Scan enemy (fallback)"
-                            : "Scan enemy"
-                      }
-                      expandedSubjects={expandedSubjects}
-                      onToggleSubject={toggleGuildSubject}
-                      multiWorld={
-                        useGlobalData &&
-                        new Set(serverScanRows.map((r) => r.world)).size > 1
-                      }
-                    />
-                  );
-                })}
-              </div>
-            )
-          ) : groupedByMonitorado.length === 0 ? (
+          {groupedByMonitorado.length === 0 ? (
             <p className="muted small">
               Nenhuma linha para “{monitoradoFilter.trim()}”.
             </p>
@@ -3068,7 +3876,6 @@ type TabId =
   | "serverHunting"
   | "serverScan"
   | "pzlock"
-  | "scan"
   | "logs"
   | "rules"
   | "settings";
@@ -3079,7 +3886,6 @@ type EnemyOnlyView =
   | "serverHunting"
   | "serverScan"
   | "pzlock"
-  | "scan"
   | "logs"
   | "settings";
 
@@ -3253,7 +4059,7 @@ function AppSettingsPanel({
         <h2>Settings</h2>
         <p className="muted small">
           Alterações são salvas automaticamente. Mantenha esta aba aberta para
-          ouvir alertas da enemy list no navegador.
+          ouvir alertas da enemy list e leitura de matches do bazaar no navegador.
         </p>
       </header>
 
@@ -3285,7 +4091,7 @@ function AppSettingsPanel({
 
       <SettingsSection
         title="Guilds inimigas"
-        description="Nomes exatos no site Aldeia (roster). Guilds 1–2 na aba Enemy Status; as três na aba Damage."
+        description="Nomes exatos no site Aldeia (roster). Guilds 1–2 na aba Enemy; as três na aba Damage."
       >
         <SettingField
           label="Guild principal"
@@ -3349,7 +4155,7 @@ function AppSettingsPanel({
       >
         <SettingToggle
           label="Som"
-          hint="Beep curto quando algo importante mudar."
+          hint="Beeps da enemy list; com o Trade Bazaar ativo, também lê em voz o nome do item em matches novos."
           checked={settings.soundEnabled}
           onChange={(v) => patch({ soundEnabled: v })}
         />
@@ -3511,6 +4317,17 @@ function AppSettingsPanel({
 
       {!settings.onlyEnemyList ? (
         <SettingsSection
+          title="Alertas — bazaar"
+          description="Quando um listing novo (ou mais barato) entra na aba Trade neste poll, o navegador lê o texto da coluna Item em português (Brasil) — com esta aba aberta. Usa o interruptor Som acima."
+        >
+          <button type="button" onClick={() => speakMatchTest()}>
+            Testar voz
+          </button>
+        </SettingsSection>
+      ) : null}
+
+      {!settings.onlyEnemyList ? (
+        <SettingsSection
           title="Trade Bazaar"
           description="Ícones dos itens nas regras de match."
         >
@@ -3596,6 +4413,9 @@ export function App() {
     loadStoredEnemyLogs(),
   );
   const [pzlocks, setPzlocks] = useState<EnemyPzlockEntry[]>([]);
+  const [hostility, setHostility] = useState<EnemyHostilityPayload | null>(
+    null,
+  );
   const [serverHuntingPlayers, setServerHuntingPlayers] = useState<
     ServerOnlinePlayer[]
   >([]);
@@ -3609,6 +4429,8 @@ export function App() {
   const [huntingVocationFilter, setHuntingVocationFilter] = useState<
     Set<VocationBucket>
   >(() => new Set());
+  const [huntingMinLevelDraft, setHuntingMinLevelDraft] = useState("");
+  const [huntingMaxLevelDraft, setHuntingMaxLevelDraft] = useState("");
   const toggleEnemyVocation = useCallback((bucket: VocationBucket) => {
     setEnemyVocationFilter((prev) => toggleVocationInSet(prev, bucket));
   }, []);
@@ -3618,6 +4440,7 @@ export function App() {
   const [sseReconnecting, setSseReconnecting] = useState(false);
   const enemiesSnapshotRef = useRef<Map<string, EnemyMember> | null>(null);
   const pzlockIdsRef = useRef<Set<number> | null>(null);
+  const settingsRef = useRef<AppSettings | null>(null);
 
   const onlyEnemy = settings?.onlyEnemyList ?? true;
   const scanEnabled = settings?.scanEnabled ?? true;
@@ -3628,6 +4451,10 @@ export function App() {
     (p) => Date.parse(p.pzlockUntil) > Date.now(),
   ).length;
   useDocumentTitle(onlyEnemy, matches, enemies);
+
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
 
   const settingsPanel = settings ? (
     <AppSettingsPanel
@@ -3666,6 +4493,7 @@ export function App() {
   const refetchLiveData = useCallback(() => {
     void api.getEnemies().then((e) => setEnemies(e.enemies));
     void api.getEnemyPzlocks().then((p) => setPzlocks(p.pzlocks));
+    void api.getEnemyHostility().then(setHostility);
     void api.getServerHunting().then((r) => {
       setServerHuntingPlayers(r.players);
       setServerHuntingStats(r.stats);
@@ -3698,10 +4526,15 @@ export function App() {
       try {
         const data = JSON.parse(ev.data as string) as
           | { type: "matches"; matches: Match[] }
+          | { type: "matchAlerts"; names: string[] }
           | { type: "status"; status: PollStatus }
           | { type: "settings"; settings: AppSettings }
           | { type: "enemyStatus"; enemies: EnemyMember[] }
           | { type: "enemyPzlock"; pzlocks: EnemyPzlockEntry[] }
+          | {
+              type: "enemyHostility";
+              hostility: EnemyHostilityPayload;
+            }
           | {
               type: "serverHunting";
               serverHunting: {
@@ -3718,6 +4551,13 @@ export function App() {
               serverScanStatus: import("./api.js").ScanPollStatus;
             };
         if (data.type === "matches") setMatches(data.matches);
+        if (
+          data.type === "matchAlerts" &&
+          settingsRef.current?.soundEnabled &&
+          !(settingsRef.current?.onlyEnemyList ?? true)
+        ) {
+          speakMatchNames(data.names);
+        }
         if (data.type === "status") setStatus(data.status);
         if (data.type === "scanStatus") setScanStatus(data.scanStatus);
         if (data.type === "serverScanStatus") {
@@ -3727,6 +4567,7 @@ export function App() {
           setSettings(normalizeAppSettings(data.settings));
         if (data.type === "enemyStatus") setEnemies(data.enemies);
         if (data.type === "enemyPzlock") setPzlocks(data.pzlocks);
+        if (data.type === "enemyHostility") setHostility(data.hostility);
         if (data.type === "serverHunting") {
           setServerHuntingPlayers(data.serverHunting.players);
           setServerHuntingStats(data.serverHunting.stats);
@@ -3875,7 +4716,7 @@ export function App() {
       id: "matches",
       label: (
         <>
-          <TabIconTag /> Matches ativos
+          <TabIconTag /> Trade
         </>
       ),
     },
@@ -3899,15 +4740,7 @@ export function App() {
       id: "enemies",
       label: (
         <>
-          <TabIconUsers /> Enemy Status
-        </>
-      ),
-    },
-    {
-      id: "scan",
-      label: (
-        <>
-          <TabIconSearch /> Scan
+          <TabIconUsers /> Enemy
         </>
       ),
     },
@@ -3983,15 +4816,7 @@ export function App() {
       id: "status",
       label: (
         <>
-          <TabIconUsers /> Enemy Status
-        </>
-      ),
-    },
-    {
-      id: "scan",
-      label: (
-        <>
-          <TabIconSearch /> Enemy Scan
+          <TabIconUsers /> Enemy
         </>
       ),
     },
@@ -4128,9 +4953,16 @@ export function App() {
           <EnemyStatusPanel
             enemies={enemies}
             settings={settings}
+            hostility={hostility}
             vocationFilter={enemyVocationFilter}
             pzlocks={pzlocks}
             onVocationToggle={toggleEnemyVocation}
+            scanEnabled={scanEnabled}
+            serverScanEnabled={serverScanEnabled}
+            scanPollIntervalSeconds={settings?.scanPollIntervalSeconds ?? 37}
+            lastScanAt={scanStatus?.lastScanAt ?? null}
+            lastServerScanAt={serverScanStatus?.lastScanAt ?? null}
+            setError={setError}
           />
         </section>
       )}
@@ -4153,38 +4985,17 @@ export function App() {
 
       {onlyEnemy && enemyOnlyView === "serverHunting" && (
         <section className="panel">
-          <ServerHuntingPanelHeading
+          <ServerHuntingPanel
+            players={serverHuntingPlayers}
             stats={serverHuntingStats}
-            players={serverHuntingPlayers}
-            activeBuckets={huntingVocationFilter}
-            onVocationToggle={toggleHuntingVocation}
-          />
-          <div className="filter-row" role="tablist" aria-label="Filtro">
-            {(
-              [
-                ["online", "Online"],
-                ["hunting", "Caçando"],
-                ["all", "Todos"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={serverHuntingFilter === id}
-                className={
-                  serverHuntingFilter === id ? "tab tab--inline active" : "tab tab--inline"
-                }
-                onClick={() => setServerHuntingFilter(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <ServerHuntingTable
-            players={serverHuntingPlayers}
-            filter={serverHuntingFilter}
+            tabFilter={serverHuntingFilter}
+            onTabFilterChange={setServerHuntingFilter}
             vocationFilter={huntingVocationFilter}
+            onVocationToggle={toggleHuntingVocation}
+            minLevelDraft={huntingMinLevelDraft}
+            maxLevelDraft={huntingMaxLevelDraft}
+            onMinLevelDraftChange={setHuntingMinLevelDraft}
+            onMaxLevelDraftChange={setHuntingMaxLevelDraft}
             pzlocks={pzlocks}
           />
         </section>
@@ -4203,29 +5014,9 @@ export function App() {
       {onlyEnemy && enemyOnlyView === "serverScan" && (
         <section className="panel">
           <ScanAltPanel
-            mode="server"
-            enemies={enemies}
-            scanEnabled={scanEnabled}
             serverScanEnabled={serverScanEnabled}
             scanPollIntervalSeconds={settings?.scanPollIntervalSeconds ?? 37}
             lastScanAt={serverScanStatus?.lastScanAt ?? null}
-            setError={setError}
-          />
-        </section>
-      )}
-
-      {onlyEnemy && enemyOnlyView === "scan" && (
-        <section className="panel panel--enemy-scan">
-          <ScanAltPanel
-            layout="enemyGuilds"
-            settings={settings}
-            enemies={enemies}
-            scanEnabled={scanEnabled}
-            serverScanEnabled={serverScanEnabled}
-            scanPollIntervalSeconds={settings?.scanPollIntervalSeconds ?? 37}
-            lastScanAt={scanStatus?.lastScanAt ?? null}
-            lastServerScanAt={serverScanStatus?.lastScanAt ?? null}
-            setError={setError}
           />
         </section>
       )}
@@ -4244,9 +5035,16 @@ export function App() {
           <EnemyStatusPanel
             enemies={enemies}
             settings={settings}
+            hostility={hostility}
             vocationFilter={enemyVocationFilter}
             pzlocks={pzlocks}
             onVocationToggle={toggleEnemyVocation}
+            scanEnabled={scanEnabled}
+            serverScanEnabled={serverScanEnabled}
+            scanPollIntervalSeconds={settings?.scanPollIntervalSeconds ?? 37}
+            lastScanAt={scanStatus?.lastScanAt ?? null}
+            lastServerScanAt={serverScanStatus?.lastScanAt ?? null}
+            setError={setError}
           />
         </section>
       )}
@@ -4269,38 +5067,17 @@ export function App() {
 
       {!onlyEnemy && tab === "serverHunting" && (
         <section className="panel">
-          <ServerHuntingPanelHeading
+          <ServerHuntingPanel
+            players={serverHuntingPlayers}
             stats={serverHuntingStats}
-            players={serverHuntingPlayers}
-            activeBuckets={huntingVocationFilter}
-            onVocationToggle={toggleHuntingVocation}
-          />
-          <div className="filter-row" role="tablist" aria-label="Filtro">
-            {(
-              [
-                ["online", "Online"],
-                ["hunting", "Caçando"],
-                ["all", "Todos"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={serverHuntingFilter === id}
-                className={
-                  serverHuntingFilter === id ? "tab tab--inline active" : "tab tab--inline"
-                }
-                onClick={() => setServerHuntingFilter(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <ServerHuntingTable
-            players={serverHuntingPlayers}
-            filter={serverHuntingFilter}
+            tabFilter={serverHuntingFilter}
+            onTabFilterChange={setServerHuntingFilter}
             vocationFilter={huntingVocationFilter}
+            onVocationToggle={toggleHuntingVocation}
+            minLevelDraft={huntingMinLevelDraft}
+            maxLevelDraft={huntingMaxLevelDraft}
+            onMinLevelDraftChange={setHuntingMinLevelDraft}
+            onMaxLevelDraftChange={setHuntingMaxLevelDraft}
             pzlocks={pzlocks}
           />
         </section>
@@ -4319,25 +5096,9 @@ export function App() {
       {!onlyEnemy && tab === "serverScan" && (
         <section className="panel">
           <ScanAltPanel
-            mode="server"
-            enemies={enemies}
-            scanEnabled={scanEnabled}
             serverScanEnabled={serverScanEnabled}
             scanPollIntervalSeconds={settings?.scanPollIntervalSeconds ?? 37}
             lastScanAt={serverScanStatus?.lastScanAt ?? null}
-            setError={setError}
-          />
-        </section>
-      )}
-
-      {!onlyEnemy && tab === "scan" && (
-        <section className="panel">
-          <ScanAltPanel
-            enemies={enemies}
-            scanEnabled={scanEnabled}
-            scanPollIntervalSeconds={settings?.scanPollIntervalSeconds ?? 37}
-            lastScanAt={scanStatus?.lastScanAt ?? null}
-            setError={setError}
           />
         </section>
       )}

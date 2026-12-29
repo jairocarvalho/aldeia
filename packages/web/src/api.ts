@@ -199,6 +199,9 @@ export const ENEMY_PZLOCK_MS = 15 * 60 * 1000;
 
 export type ActivityPeriod = "dawn" | "morning" | "afternoon" | "night";
 
+/** ISO weekday: 1 = segunda-feira … 7 = domingo. */
+export type ActivityWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
 export interface GuildPeriodActivityStats {
   playerSeconds: number;
   avgOnline: number;
@@ -210,6 +213,7 @@ export interface GuildPeriodActivityStats {
 export interface GuildActivityReport {
   timezone: string;
   windowDays: number;
+  weekday: ActivityWeekday | null;
   periodLabels: Record<ActivityPeriod, string>;
   periods: ActivityPeriod[];
   guilds: string[];
@@ -227,6 +231,29 @@ export interface EnemyPzlockEntry {
   pzlockUntil: string;
   killerProfileUrl: string;
   victimProfileUrl: string;
+}
+
+export interface HostilityKill {
+  id: number;
+  guildName: string;
+  killerName: string;
+  victimName: string;
+  victimLevel: number | null;
+  world: string;
+  killedAt: string;
+  killerProfileUrl: string;
+  victimProfileUrl: string;
+}
+
+export interface EnemyHostilityGuildPayload {
+  guildName: string;
+  total: number;
+  kills: HostilityKill[];
+}
+
+export interface EnemyHostilityPayload {
+  guilds: EnemyHostilityGuildPayload[];
+  sinceAt: string;
 }
 
 export interface PollStatus {
@@ -314,9 +341,13 @@ export const api = {
     ),
   getEnemyPzlocks: () =>
     request<{ pzlocks: EnemyPzlockEntry[] }>("/api/enemies/pzlock"),
-  getEnemyActivity: (options?: { days?: number }) => {
+  getEnemyHostility: () =>
+    request<EnemyHostilityPayload>("/api/enemy/hostility"),
+  getEnemyActivity: (options?: { days?: number; weekday?: ActivityWeekday | null }) => {
     const days = options?.days ?? 7;
-    return request<GuildActivityReport>(`/api/enemies/activity?days=${days}`);
+    const params = new URLSearchParams({ days: String(days) });
+    if (options?.weekday != null) params.set("weekday", String(options.weekday));
+    return request<GuildActivityReport>(`/api/enemies/activity?${params}`);
   },
   getEnemyServerLogs: (limit = 200) =>
     request<{ logs: ServerEnemyAlertLog[] }>(

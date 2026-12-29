@@ -15,6 +15,7 @@ import {
   listEnemies,
   getServerHunting,
   listEnemyPzlocks,
+  getEnemyHostility,
   getEnemyActivityReport,
   listEnemyServerLogs,
   getAltScores,
@@ -152,14 +153,22 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     pzlocks: listEnemyPzlocks(),
   }));
 
-  app.get<{ Querystring: { days?: string } }>(
+  app.get("/api/enemy/hostility", async () => getEnemyHostility());
+
+  app.get<{ Querystring: { days?: string; weekday?: string } }>(
     "/api/enemies/activity",
     async (req) => {
       const days = Math.min(
         30,
         Math.max(1, parseInt(req.query.days ?? "7", 10) || 7),
       );
-      return getEnemyActivityReport(days);
+      const weekdayRaw = req.query.weekday;
+      const weekdayNum = weekdayRaw ? parseInt(weekdayRaw, 10) : NaN;
+      const weekday =
+        Number.isInteger(weekdayNum) && weekdayNum >= 1 && weekdayNum <= 7
+          ? (weekdayNum as 1 | 2 | 3 | 4 | 5 | 6 | 7)
+          : null;
+      return getEnemyActivityReport(days, weekday);
     },
   );
 
@@ -323,6 +332,7 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     send({ type: "settings", settings: getSettings() });
     send({ type: "enemyStatus", enemies: listEnemies() });
     send({ type: "enemyPzlock", pzlocks: listEnemyPzlocks() });
+    send({ type: "enemyHostility", hostility: getEnemyHostility() });
     send({ type: "serverHunting", serverHunting: getServerHunting() });
     send({ type: "scanStatus", scanStatus: getScanStatus() });
     send({ type: "serverScanStatus", serverScanStatus: getServerScanStatus() });

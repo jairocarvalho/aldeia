@@ -4,6 +4,7 @@ import {
   getGuildActivityReport,
   recordGuildActivitySamples,
   runGuildActivityMigrations,
+  weekdayFromSpDay,
 } from "./guildActivity.js";
 
 function assert(cond: boolean, msg: string): void {
@@ -31,6 +32,9 @@ assert(
   dayPeriodInSaoPaulo(new Date("2026-06-15T03:00:00-03:00")).period === "dawn",
   "03:00 SP madrugada",
 );
+assert(weekdayFromSpDay("2026-06-15") === 1, "2026-06-15 é segunda-feira");
+assert(weekdayFromSpDay("2026-06-16") === 2, "2026-06-16 é terça-feira");
+assert(weekdayFromSpDay("2026-06-21") === 7, "2026-06-21 é domingo");
 
 const countsA = new Map<string, number>([
   ["Guild A", 10],
@@ -70,6 +74,70 @@ const leader = report.leadersByPeriod[samplePeriod]!;
 assert(
   report.byGuild[leader][samplePeriod].isLeader,
   "flag isLeader no líder",
+);
+
+function recentSpDayForWeekday(target: 1 | 2 | 3 | 4 | 5 | 6 | 7): string {
+  for (let daysBack = 0; daysBack <= 7; daysBack++) {
+    const day = dayPeriodInSaoPaulo(
+      new Date(Date.now() - daysBack * 86_400_000),
+    ).day;
+    if (weekdayFromSpDay(day) === target) return day;
+  }
+  throw new Error(`nenhum dia recente para weekday ${target}`);
+}
+
+const monday = recentSpDayForWeekday(1);
+const tuesday = recentSpDayForWeekday(2);
+
+const weekdayDb = new Database(":memory:");
+runGuildActivityMigrations(weekdayDb);
+const insertBucket = weekdayDb.prepare(`
+  INSERT INTO guild_activity_buckets (
+    guild_name, day, period, player_seconds, online_sum, sample_count
+  ) VALUES (?, ?, ?, ?, ?, ?)
+`);
+insertBucket.run("Guild A", monday, "morning", 1000, 10, 2);
+insertBucket.run("Guild B", monday, "morning", 400, 4, 2);
+insertBucket.run("Guild A", tuesday, "morning", 200, 2, 2);
+insertBucket.run("Guild B", tuesday, "morning", 800, 8, 2);
+
+const mondayReport = getGuildActivityReport(weekdayDb, {
+  windowDays: 30,
+  weekday: 1,
+  guilds: ["Guild A", "Guild B"],
+});
+assert(mondayReport.weekday === 1, "relatório marca weekday segunda");
+assert(
+  mondayReport.byGuild["Guild A"].morning.playerSeconds === 1000,
+  "segunda filtra só o dia de segunda",
+);
+assert(
+  mondayReport.leadersByPeriod.morning === "Guild A",
+  "líder da segunda é Guild A",
+);
+
+const tuesdayReport = getGuildActivityReport(weekdayDb, {
+  windowDays: 30,
+  weekday: 2,
+  guilds: ["Guild A", "Guild B"],
+});
+assert(
+  tuesdayReport.byGuild["Guild B"].morning.playerSeconds === 800,
+  "terça filtra só o dia de terça",
+);
+assert(
+  tuesdayReport.leadersByPeriod.morning === "Guild B",
+  "líder da terça é Guild B",
+);
+
+const allDaysReport = getGuildActivityReport(weekdayDb, {
+  windowDays: 30,
+  guilds: ["Guild A", "Guild B"],
+});
+assert(allDaysReport.weekday == null, "sem filtro weekday fica nulo");
+assert(
+  allDaysReport.byGuild["Guild A"].morning.playerSeconds === 1200,
+  "sem filtro soma segunda e terça",
 );
 
 console.log("guildActivity.test.ts: ok");

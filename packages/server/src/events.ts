@@ -9,13 +9,16 @@ import type {
 import type { EnemyMember } from "./enemy/types.js";
 import type { ServerHuntingPayload } from "./db/serverHunting.js";
 import type { EnemyPzlockEntry } from "./db/enemyPzlock.js";
+import type { EnemyHostilityPayload } from "./db/enemyHostility.js";
 
 export type SsePayload =
   | { type: "matches"; matches: MatchResult[] }
+  | { type: "matchAlerts"; names: string[] }
   | { type: "status"; status: PollStatus }
   | { type: "settings"; settings: AppSettings }
   | { type: "enemyStatus"; enemies: EnemyMember[] }
   | { type: "enemyPzlock"; pzlocks: EnemyPzlockEntry[] }
+  | { type: "enemyHostility"; hostility: EnemyHostilityPayload }
   | { type: "scanStatus"; scanStatus: ScanPollStatus }
   | { type: "serverScanStatus"; serverScanStatus: ServerScanPollStatus }
   | { type: "serverHunting"; serverHunting: ServerHuntingPayload }
@@ -26,6 +29,11 @@ bus.setMaxListeners(50);
 
 export function emitMatches(matches: MatchResult[]): void {
   bus.emit("broadcast", { type: "matches", matches } satisfies SsePayload);
+}
+
+export function emitMatchAlerts(names: string[]): void {
+  if (names.length === 0) return;
+  bus.emit("broadcast", { type: "matchAlerts", names } satisfies SsePayload);
 }
 
 export function emitStatus(status: PollStatus): void {
@@ -63,6 +71,13 @@ export function emitEnemyPzlock(pzlocks: EnemyPzlockEntry[]): void {
   bus.emit("broadcast", {
     type: "enemyPzlock",
     pzlocks,
+  } satisfies SsePayload);
+}
+
+export function emitEnemyHostility(hostility: EnemyHostilityPayload): void {
+  bus.emit("broadcast", {
+    type: "enemyHostility",
+    hostility,
   } satisfies SsePayload);
 }
 

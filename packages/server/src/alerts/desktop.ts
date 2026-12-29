@@ -38,10 +38,6 @@ export function notifyMatch(match: MatchResult, settings: AppSettings): void {
     sound: false,
     wait: false,
   });
-
-  if (settings.soundEnabled) {
-    playWindowsBeep();
-  }
 }
 
 export function notifyEnemyOnline(

@@ -1,4 +1,5 @@
 import {
+  fetchDeathsSince,
   fetchEnemySharedPollData,
   fetchGuildRoster,
   fetchMagicLevelHighscoresForNames,
@@ -13,7 +14,9 @@ import {
   type EnemyPollAlerts,
 } from "../db/enemyMembers.js";
 import {
+  configuredEnemyStatusGuildNames,
   getDb,
+  getEnemyHostility,
   getSettings,
   getServerHunting,
   listEnemies,
@@ -36,6 +39,13 @@ import {
   processEnemyPzlockFromDeaths,
 } from "../db/enemyPzlock.js";
 import {
+  processHostilityFromDeaths,
+  pruneHostilityBeforeEpoch,
+  runHostilityBackfillInBackground,
+  type HostilityGuildContext,
+} from "../db/enemyHostility.js";
+import {
+  emitEnemyHostility,
   emitEnemyPzlock,
   emitEnemyStatus,
   emitServerHunting,
@@ -88,9 +98,14 @@ export async function runEnemyPollCycle(): Promise<void> {
   if (guildNames.length === 0) {
     emitEnemyStatus(listEnemies());
     emitEnemyPzlock(listActiveEnemyPzlocks(getDb()));
+    emitEnemyHostility(getEnemyHostility());
     emitServerHunting(getServerHunting());
     return;
   }
+
+  const statusGuildKeys = new Set(
+    configuredEnemyStatusGuildNames(settings).map((g) => g.toLowerCase()),
+  );
 
   const shared = await fetchEnemySharedPollData();
   syncServerHuntingFromPoll(shared.onlinePlayers, shared.powergamers);
@@ -103,6 +118,7 @@ export async function runEnemyPollCycle(): Promise<void> {
   >["newKills"] = [];
   const mageNames = new Set<string>();
   const paladinNames = new Set<string>();
+  const hostilityContexts: HostilityGuildContext[] = [];
 
   for (const guildName of guildNames) {
     const { world, members } = await fetchGuildRoster(guildName);
@@ -127,7 +143,24 @@ export async function runEnemyPollCycle(): Promise<void> {
       pollIntervalMs,
     );
     allPzlockKills.push(...pzlockAlerts.newKills);
+
+    if (statusGuildKeys.has(guildName.toLowerCase())) {
+      const rosterNames = members.map((m) => m.name);
+      processHostilityFromDeaths(
+        db,
+        shared.deaths,
+        guildName,
+        rosterNames,
+        world,
+      );
+      hostilityContexts.push({ guildName, world, rosterNames });
+    }
   }
+
+  pruneHostilityBeforeEpoch(db);
+  runHostilityBackfillInBackground(db, hostilityContexts, (cutoff) =>
+    fetchDeathsSince(cutoff, { delayMs: 400 }),
+  );
 
   const mlTargetCount = mageNames.size + paladinNames.size;
   try {
@@ -173,6 +206,7 @@ export async function runEnemyPollCycle(): Promise<void> {
   const pzlocks = listActiveEnemyPzlocks(db);
   emitEnemyStatus(enemies);
   emitEnemyPzlock(pzlocks);
+  emitEnemyHostility(getEnemyHostility());
   emitServerHunting(getServerHunting());
 
   for (const m of alerts.newlyOnline) {

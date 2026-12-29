@@ -213,6 +213,12 @@ export function parseDeathsFromHtml(html: string): DeathRow[] {
   return deaths;
 }
 
+export function deathsPageUrl(page: number): string {
+  const url = new URL(DEATHS_URL);
+  if (page > 1) url.searchParams.set("page", String(page));
+  return url.toString();
+}
+
 export function powergamersPageUrl(page: number): string {
   const url = new URL(POWERGAMERS_URL);
   if (page > 1) url.searchParams.set("page", String(page));

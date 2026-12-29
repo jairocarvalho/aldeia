@@ -19,7 +19,7 @@ import {
   enrichMatchImages,
 } from "../db/index.js";
 import { notifyMatch } from "../alerts/desktop.js";
-import { emitMatches, emitStatus } from "../events.js";
+import { emitMatchAlerts, emitMatches, emitStatus } from "../events.js";
 import type { MatchResult } from "../rules/types.js";
 import { isEnemyFetchError, runEnemyPollCycle } from "./enemyPoll.js";
 
@@ -123,12 +123,20 @@ async function runPollCycle(): Promise<void> {
     emitMatches(matches);
 
     if (prev.contentHash && contentHash !== prev.contentHash) {
+      const alertNames: string[] = [];
+      const seenNames = new Set<string>();
       for (const m of matches) {
         if (shouldAlert(m.ruleId, m.listingId, m.comparedPrice)) {
           notifyMatch(m, appSettings);
           markAlerted(m.ruleId, m.listingId, m.comparedPrice);
+          const key = m.name.trim().toLowerCase();
+          if (!seenNames.has(key)) {
+            seenNames.add(key);
+            alertNames.push(m.name.trim());
+          }
         }
       }
+      emitMatchAlerts(alertNames);
     }
 
     const enemyErr = await enemyPromise;

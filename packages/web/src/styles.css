@@ -397,6 +397,196 @@ button.vocation-stat[aria-pressed="true"] {
   min-width: 0;
 }
 
+.enemy-guild-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.5rem 0 0.75rem;
+}
+
+.enemy-guild-subtabs__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.enemy-guild-subtabs__btn:hover {
+  color: var(--text);
+  border-color: var(--muted);
+}
+
+.enemy-guild-subtabs__btn.active {
+  color: var(--text);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.enemy-guild-subtabs__btn .badge {
+  font-size: 0.72rem;
+  padding: 0.1rem 0.4rem;
+}
+
+.hostility-opressors {
+  margin-bottom: 0.85rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 92%, #000 8%);
+}
+
+.hostility-opressors__title {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.hostility-opressors__hint {
+  margin: 0.2rem 0 0.5rem;
+}
+
+.hostility-opressors__row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.45rem;
+  align-items: stretch;
+}
+
+@media (max-width: 720px) {
+  .hostility-opressors__row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.hostility-opressors__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0.45rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+.hostility-opressors__rank {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.hostility-opressors__name {
+  width: 100%;
+  min-width: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hostility-opressors__count {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hostility-player-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.hostility-player-filter__label {
+  font-size: 0.82rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.hostility-player-filter .hostility-combobox {
+  flex: 1;
+  min-width: 10rem;
+  max-width: 100%;
+  position: relative;
+}
+
+.hostility-combobox__control {
+  display: flex;
+  align-items: stretch;
+  gap: 0.25rem;
+}
+
+.hostility-combobox__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.hostility-combobox__clear {
+  flex-shrink: 0;
+  width: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.hostility-combobox__clear:hover {
+  color: var(--text);
+  border-color: var(--muted);
+}
+
+.hostility-combobox__list {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem 0;
+  position: absolute;
+  z-index: 40;
+  left: 0;
+  right: 0;
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.hostility-combobox__option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.45rem 0.65rem;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.hostility-combobox__option:hover,
+.hostility-combobox__option[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.hostility-combobox__empty {
+  padding: 0.45rem 0.65rem;
+}
+
 .enemy-status-grid .enemy-guild-column:not(:last-child) {
   border-right: 1px solid var(--border);
   padding-right: 1.25rem;
@@ -615,8 +805,9 @@ button.vocation-stat[aria-pressed="true"] {
   min-width: 0;
 }
 
-.active-filters__group--confidence {
-  gap: 1rem 1.25rem;
+.active-filters__group--confidence,
+.active-filters__group--selects {
+  gap: 0.75rem 1.15rem;
 }
 
 .active-filters__min {
@@ -630,6 +821,10 @@ button.vocation-stat[aria-pressed="true"] {
   align-items: center;
   gap: 0.35rem;
   cursor: pointer;
+}
+
+.hunting-filters {
+  margin-bottom: 0.85rem;
 }
 
 .settings-input--compact {
@@ -1141,6 +1336,31 @@ button.danger {
 .status-online-ratio {
   font-size: 0.88rem;
   font-variant-numeric: tabular-nums;
+}
+
+.panel-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 2.5rem 1rem;
+  min-height: 8rem;
+}
+
+.panel-loader__spinner {
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: panel-loader-spin 0.7s linear infinite;
+}
+
+@keyframes panel-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .scan-results-head {

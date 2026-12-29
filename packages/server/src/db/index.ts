@@ -48,6 +48,12 @@ import {
   type EnemyPzlockEntry,
 } from "./enemyPzlock.js";
 import {
+  buildEnemyHostilityPayload,
+  runEnemyHostilityMigrations,
+  type EnemyHostilityPayload,
+  type HostilityKill,
+} from "./enemyHostility.js";
+import {
   listEnemyAlertLogs,
   runEnemyAlertLogMigrations,
   type EnemyAlertLogRow,
@@ -81,6 +87,7 @@ import {
   recordGuildActivitySamples,
   runGuildActivityMigrations,
   guildOnlineCountsForGuilds,
+  type ActivityWeekday,
   type GuildActivityReport,
 } from "./guildActivity.js";
 import type {
@@ -145,6 +152,7 @@ export function openDatabase(): Database.Database {
   runServerHuntingMigrations(db);
   runServerScanMigrations(db);
   runEnemyPzlockMigrations(db);
+  runEnemyHostilityMigrations(db);
   runEnemyAlertLogMigrations(db);
   runScanMigrations(db);
   runScanWatchlistMigrations(db);
@@ -608,9 +616,29 @@ function configuredActivityGuilds(settings: AppSettings): string[] {
   return cols;
 }
 
-export function getEnemyActivityReport(windowDays = 7): GuildActivityReport {
+export function configuredEnemyStatusGuildNames(
+  settings: AppSettings,
+): string[] {
+  const seen = new Set<string>();
+  const cols: string[] = [];
+  for (const raw of [settings.enemyGuildName, settings.enemyGuildName2]) {
+    const g = raw.trim();
+    if (!g) continue;
+    const key = g.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cols.push(g);
+  }
+  return cols;
+}
+
+export function getEnemyActivityReport(
+  windowDays = 7,
+  weekday: ActivityWeekday | null = null,
+): GuildActivityReport {
   return getGuildActivityReport(db, {
     windowDays,
+    weekday,
     guilds: configuredActivityGuilds(getSettings()),
   });
 }
@@ -626,6 +654,13 @@ export function listEnemyPzlocks(): EnemyPzlockEntry[] {
   return listActiveEnemyPzlocks(db);
 }
 
+export function getEnemyHostility(): EnemyHostilityPayload {
+  return buildEnemyHostilityPayload(
+    db,
+    configuredEnemyStatusGuildNames(getSettings()),
+  );
+}
+
 export function listEnemyServerLogs(limit = 200): EnemyAlertLogRow[] {
   return listEnemyAlertLogs(db, limit);
 }
@@ -633,6 +668,7 @@ export function listEnemyServerLogs(limit = 200): EnemyAlertLogRow[] {
 export type { EnemyAlertLogRow };
 
 export { processEnemyPzlockFromDeaths, type EnemyPzlockEntry };
+export type { EnemyHostilityPayload, HostilityKill };
 
 export function syncEnemiesFromPoll(
   guildName: string,

@@ -19,6 +19,42 @@ export const ACTIVITY_PERIOD_LABELS_PT: Record<ActivityPeriod, string> = {
   night: "Noite",
 };
 
+/** ISO weekday: 1 = segunda-feira … 7 = domingo. */
+export type ActivityWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export const ACTIVITY_WEEKDAYS: ActivityWeekday[] = [1, 2, 3, 4, 5, 6, 7];
+
+export const ACTIVITY_WEEKDAY_LABELS_PT: Record<ActivityWeekday, string> = {
+  1: "Segunda-feira",
+  2: "Terça-feira",
+  3: "Quarta-feira",
+  4: "Quinta-feira",
+  5: "Sexta-feira",
+  6: "Sábado",
+  7: "Domingo",
+};
+
+export function isActivityWeekday(value: unknown): value is ActivityWeekday {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= 7
+  );
+}
+
+/** `day` é YYYY-MM-DD no calendário de São Paulo. */
+export function weekdayFromSpDay(day: string): ActivityWeekday {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) {
+    throw new Error(`dia inválido: ${day}`);
+  }
+  const utcDay = new Date(
+    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])),
+  ).getUTCDay();
+  return (utcDay === 0 ? 7 : utcDay) as ActivityWeekday;
+}
+
 const META_LAST_SAMPLE = "last_sample_at";
 const MIN_DELTA_MS = 10_000;
 const MAX_DELTA_MS = 5 * 60_000;
@@ -183,6 +219,7 @@ export interface GuildPeriodStats {
 export interface GuildActivityReport {
   timezone: string;
   windowDays: number;
+  weekday: ActivityWeekday | null;
   periodLabels: Record<ActivityPeriod, string>;
   periods: ActivityPeriod[];
   guilds: string[];
@@ -234,9 +271,14 @@ function emptyPeriodStats(): Record<ActivityPeriod, GuildPeriodStats> {
 
 export function getGuildActivityReport(
   db: Database.Database,
-  options: { windowDays: number; guilds: string[] },
+  options: {
+    windowDays: number;
+    guilds: string[];
+    weekday?: ActivityWeekday | null;
+  },
 ): GuildActivityReport {
   const windowDays = Math.min(30, Math.max(1, options.windowDays));
+  const weekday = isActivityWeekday(options.weekday) ? options.weekday : null;
   const guilds = options.guilds.filter((g) => g.trim());
   const startDay = spCalendarDaysAgo(windowDays);
 
@@ -267,6 +309,7 @@ export function getGuildActivityReport(
 
   for (const row of rows) {
     if (!ACTIVITY_PERIODS.includes(row.period)) continue;
+    if (weekday != null && weekdayFromSpDay(row.day) !== weekday) continue;
     const guildKey = guilds.find(
       (g) => g.toLowerCase() === row.guild_name.toLowerCase(),
     );
@@ -333,6 +376,7 @@ export function getGuildActivityReport(
   return {
     timezone: ACTIVITY_TIMEZONE,
     windowDays,
+    weekday,
     periodLabels: ACTIVITY_PERIOD_LABELS_PT,
     periods: [...ACTIVITY_PERIODS],
     guilds,
